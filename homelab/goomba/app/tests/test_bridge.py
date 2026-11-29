@@ -33,7 +33,7 @@ def provider(tmp_path, monkeypatch):
         allowed_logins=["PacoRain"],
         client_id="id",
         client_secret="secret",
-        base_url="https://calendar-bridge.example.ts.net",
+        base_url="https://goomba.example.ts.net",
         jwt_signing_key="k" * 40,
         allowed_client_redirect_uris=CLAUDE_REDIRECT_URIS,
     )

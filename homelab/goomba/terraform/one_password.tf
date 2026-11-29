@@ -14,7 +14,7 @@ locals {
 
 resource "onepassword_item" "root_password" {
   vault    = local.secrets_vault
-  title    = "calendar-bridge-root-password"
+  title    = "goomba-root-password"
   category = "password"
   tags     = ["root", "terraform"]
   password_recipe {

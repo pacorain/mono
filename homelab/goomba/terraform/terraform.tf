@@ -14,7 +14,7 @@ terraform {
   required_version = ">= 1.15"
 
   backend "s3" {
-    key    = "lab/calendar-bridge/terraform.tfstate"
+    key    = "lab/goomba/terraform.tfstate"
     region = "us-east-1"
 
     # S3-native state locking (writes a .tflock object next to the state).

@@ -1,4 +1,4 @@
-resource "proxmox_virtual_environment_container" "calendar_bridge" {
+resource "proxmox_virtual_environment_container" "goomba" {
   description = "iCloud Calendar MCP bridge for Claude"
 
   pool_id   = local.pool
@@ -7,7 +7,7 @@ resource "proxmox_virtual_environment_container" "calendar_bridge" {
   unprivileged = true
 
   initialization {
-    hostname = "calendar-bridge"
+    hostname = "goomba"
     ip_config {
       ipv4 {
         # Next to luigi (.67). Check it's free before applying.

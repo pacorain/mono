@@ -1,8 +1,8 @@
-# Calendar Bridge
+# Goomba
 
-A small MCP server that lets Claude read and add events in my iCloud
-Calendar. It talks CalDAV to iCloud, runs in an Alpine LXC on Proxmox, and is
-reachable from Claude through Tailscale Funnel.
+Goomba runs the calendar bridge: a small MCP server that lets Claude read
+and add events in my iCloud Calendar. It talks CalDAV to iCloud, runs in an
+Alpine LXC on Proxmox, and is reachable from Claude through Tailscale Funnel.
 
 Tools:
 
@@ -41,7 +41,7 @@ deploy/       OpenRC service, start script, secrets template (op inject)
 terraform/    The LXC, its root password, and the JWT signing key
 ```
 
-CI is `.github/workflows/calendar-bridge.yaml`: tests and `terraform plan` on
+CI is `.github/workflows/goomba.yaml`: tests and `terraform plan` on
 PRs; on `main`, apply, then copy the app to the container, write its
 secrets, and restart it, the same way the Luigi workflow does.
 
@@ -57,7 +57,7 @@ Nothing secret is in this repo. The service reads `/etc/calendar-bridge/env`
 | `calendar-bridge-icloud` | me, Login item | username = Apple ID email, password = app-specific password |
 | `calendar-bridge-github-oauth` | me, API Credential item | username = client ID, credential = client secret |
 | `calendar-bridge-jwt-signing-key` | Terraform | password |
-| `calendar-bridge-root-password` | Terraform | password |
+| `goomba-root-password` | Terraform | password |
 
 ## Steps to set it up
 
@@ -81,8 +81,8 @@ Nothing secret is in this repo. The service reads `/etc/calendar-bridge/env`
 1. In the Tailscale admin console, turn on HTTPS certificates (DNS page) and
    give the container the `funnel` node attribute in the policy file.
 2. Make sure the tailnet ACL lets `tag:ci` reach `10.11.0.68:22`, like luigi.
-3. The public URL will be `https://calendar-bridge.<tailnet>.ts.net`. Save it
-   as the `CALENDAR_BRIDGE_PUBLIC_URL` repo variable (no trailing slash).
+3. The public URL will be `https://goomba.<tailnet>.ts.net`. Save it
+   as the `GOOMBA_PUBLIC_URL` repo variable (no trailing slash).
 
 ### 3. GitHub OAuth app
 
@@ -98,12 +98,12 @@ Check that `10.11.0.68` is free (it's set in `terraform/main.tf`), then merge.
 CI creates the container and the generated secrets. The deploy job is skipped
 until step 5 is done.
 
-### 5. Bootstrap (manual, once per container)
+### 5. Bootstrap goomba (manual, once per container)
 
 From the Proxmox host:
 
 ```sh
-pct enter <calendar-bridge vmid>
+pct enter <goomba vmid>
 
 apk update
 apk add openssh python3 uv tailscale
@@ -122,29 +122,29 @@ adduser -S -D -H -h /var/lib/calendar-bridge -s /sbin/nologin -G calendar-bridge
 # /etc/conf.d/tailscale (the variable /etc/init.d/tailscale reads).
 rc-update add tailscale default
 rc-service tailscale start
-tailscale up --hostname calendar-bridge
+tailscale up --hostname goomba
 tailscale funnel --bg 8000
 ```
 
 Then pin its SSH host key, as for luigi: from the tailnet, run
 `ssh-keyscan -t ed25519 10.11.0.68`, check the fingerprint against
 `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the container, and save
-the output as the `CALENDAR_BRIDGE_KNOWN_HOSTS` repo variable.
+the output as the `GOOMBA_KNOWN_HOSTS` repo variable.
 
 ### 6. Deploy
 
-Actions → Calendar Bridge → Run workflow. Then check:
+Actions → Goomba → Run workflow. Then check:
 
 ```sh
-curl https://calendar-bridge.<tailnet>.ts.net/healthz            # ok
-curl -i https://calendar-bridge.<tailnet>.ts.net/mcp -X POST     # 401 with WWW-Authenticate
+curl https://goomba.<tailnet>.ts.net/healthz            # ok
+curl -i https://goomba.<tailnet>.ts.net/mcp -X POST     # 401 with WWW-Authenticate
 ```
 
 ### 7. Connect Claude
 
 In Claude, Settings → Connectors → Add custom connector:
 
-- URL: `https://calendar-bridge.<tailnet>.ts.net/mcp`
+- URL: `https://goomba.<tailnet>.ts.net/mcp`
 - Leave the OAuth client settings on their default.
 
 Claude opens the consent page, then GitHub. Sign in as the allowlisted user.
