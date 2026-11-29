@@ -3,7 +3,7 @@
 Goomba runs the calendar bridge: a small MCP server that lets Claude read
 and add events in my iCloud Calendar. It talks CalDAV to iCloud, runs in an
 Alpine LXC on Proxmox, and is reachable from Claude through Nginx Proxy
-Manager (NPM) at a public hostname.
+Manager (NPM) at `https://goomba.lab.rwhq.net`.
 
 Tools:
 
@@ -85,19 +85,26 @@ Nothing secret is in this repo. The service reads `/etc/calendar-bridge/env`
 
 ### 2. Public hostname
 
-1. Pick the public hostname, for example `calendar.<your domain>`, and point
-   its public DNS record at the home IP.
-2. Make sure the router forwards 443 (and 80, if NPM gets its certificates
+The bridge lives at `https://goomba.lab.rwhq.net`.
+
+1. Public DNS: in the `rwhq.net` Route53 zone, add an A record for
+   `goomba.lab.rwhq.net` pointing at the home IP.
+2. Home DNS: luigi answers every `lab.rwhq.net` name itself
+   (`local=/lab.rwhq.net/`), so at home the public record is never seen. Add
+   `goomba` to luigi's `lab_hosts.hosts` pointing at **NPM's** LAN address,
+   not `10.11.0.68`, which has nothing on 443. Otherwise my browser can't
+   open the sign-in page from home.
+3. Make sure the router forwards 443 (and 80, if NPM gets its certificates
    with the HTTP challenge) to NPM.
-3. Save `https://<hostname>` as the `GOOMBA_PUBLIC_URL` repo variable (no
-   trailing slash).
-4. Make sure the tailnet ACL lets `tag:ci` reach `10.11.0.68:22`, like luigi.
+4. Save `https://goomba.lab.rwhq.net` as the `GOOMBA_PUBLIC_URL` repo
+   variable (no trailing slash).
+5. Make sure the tailnet ACL lets `tag:ci` reach `10.11.0.68:22`, like luigi.
 
 ### 3. GitHub OAuth app
 
 1. At github.com/settings/developers, create a new OAuth App:
-   - Homepage URL: the public URL
-   - Authorization callback URL: `<public URL>/auth/callback`
+   - Homepage URL: `https://goomba.lab.rwhq.net`
+   - Authorization callback URL: `https://goomba.lab.rwhq.net/auth/callback`
 2. Generate a client secret and save the client ID and secret as the
    `calendar-bridge-github-oauth` API Credential item.
 
@@ -143,7 +150,7 @@ Actions → Goomba → Run workflow.
 
 Add a proxy host:
 
-- Domain name: the public hostname
+- Domain name: `goomba.lab.rwhq.net`
 - Scheme `http`, forward to `10.11.0.68`, port `8000`
 - Access List: none (publicly accessible). The `/mcp` limit is in the
   Advanced tab below, so the sign-in pages stay reachable.
@@ -153,9 +160,9 @@ Add a proxy host:
 Then check from home:
 
 ```sh
-curl https://<hostname>/healthz                                   # ok
-curl https://<hostname>/.well-known/oauth-protected-resource/mcp   # JSON
-curl -i -X POST https://<hostname>/mcp                            # 403 from NPM (home isn't an Anthropic address)
+curl https://goomba.lab.rwhq.net/healthz                                  # ok
+curl https://goomba.lab.rwhq.net/.well-known/oauth-protected-resource/mcp  # JSON
+curl -i -X POST https://goomba.lab.rwhq.net/mcp                           # 403 from NPM (home isn't an Anthropic address)
 ```
 
 To test `/mcp` from home, add an `allow <home IP>/32;` line to the Advanced
@@ -165,7 +172,7 @@ snippet for a while.
 
 In Claude, Settings → Connectors → Add custom connector:
 
-- URL: `https://<hostname>/mcp`
+- URL: `https://goomba.lab.rwhq.net/mcp`
 - Leave the OAuth client settings on their default.
 
 Claude opens the consent page, then GitHub. Sign in as the allowlisted user.
