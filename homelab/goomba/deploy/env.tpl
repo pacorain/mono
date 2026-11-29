@@ -12,7 +12,7 @@ GITHUB_CLIENT_ID='{{ op://adcbsm44sq5jkjf5hh7jmhdtg4/calendar-bridge-github-oaut
 GITHUB_CLIENT_SECRET='{{ op://adcbsm44sq5jkjf5hh7jmhdtg4/calendar-bridge-github-oauth/credential }}'
 JWT_SIGNING_KEY='{{ op://adcbsm44sq5jkjf5hh7jmhdtg4/calendar-bridge-jwt-signing-key/password }}'
 
-# Not secret. NPM proxies to 10.11.0.68:8000, so listen on all addresses.
+# Not secret. NPM proxies to 10.11.0.69:8000, so listen on all addresses.
 HOST=0.0.0.0
 PORT=8000
 ALLOWED_GITHUB_LOGINS=pacorain

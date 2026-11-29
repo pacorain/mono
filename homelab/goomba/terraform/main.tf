@@ -11,7 +11,7 @@ resource "proxmox_virtual_environment_container" "goomba" {
     ip_config {
       ipv4 {
         # Next to luigi (.67). Check it's free before applying.
-        address = "10.11.0.68/22"
+        address = "10.11.0.69/22"
         gateway = "10.11.0.1"
       }
     }

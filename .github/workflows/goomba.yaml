@@ -210,7 +210,7 @@ jobs:
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
           cat > ~/.ssh/config <<'EOF'
           Host goomba
-            HostName 10.11.0.68
+            HostName 10.11.0.69
             User root
             IdentityFile ~/.ssh/goomba
             IdentitiesOnly yes

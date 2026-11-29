@@ -45,7 +45,7 @@ Other guards:
 ```
 app/          Python package (uv): CalDAV wrapper, MCP server, tests
 deploy/       OpenRC service, start script, secrets template (op inject)
-terraform/    The LXC, its root password, and the JWT signing key
+terraform/    The LXC, its root password, the JWT signing key, and the DNS record
 ```
 
 CI is `.github/workflows/goomba.yaml`: tests and `terraform plan` on
@@ -65,6 +65,7 @@ Nothing secret is in this repo. The service reads `/etc/calendar-bridge/env`
 | `calendar-bridge-github-oauth` | me, API Credential item | username = client ID, credential = client secret |
 | `calendar-bridge-jwt-signing-key` | Terraform | password |
 | `goomba-root-password` | Terraform | password |
+| `home-public-ip` | me, Password item | password = home public IP (Terraform puts it in the DNS record) |
 
 ## Steps to set it up
 
@@ -87,18 +88,23 @@ Nothing secret is in this repo. The service reads `/etc/calendar-bridge/env`
 
 The bridge lives at `https://goomba.lab.rwhq.net`.
 
-1. Public DNS: in the `rwhq.net` Route53 zone, add an A record for
-   `goomba.lab.rwhq.net` pointing at the home IP.
+1. Public DNS: Terraform (`terraform/dns.tf`) makes the A record for
+   `goomba.lab.rwhq.net` in the `rwhq.net` Route53 zone, using the home IP
+   from the `home-public-ip` 1Password item. Before merging:
+   - Make that item (see Secrets).
+   - Apply `terraform/bootstrap` by hand, which lets the CI roles read
+     Route53 and lets the apply role change `lab.rwhq.net` records. Until
+     then the goomba plan job fails on the Route53 lookup.
 2. Home DNS: luigi answers every `lab.rwhq.net` name itself
    (`local=/lab.rwhq.net/`), so at home the public record is never seen.
    luigi's `lab_hosts.hosts` points `goomba` at NPM (`10.11.0.66`), not at
-   the container (`10.11.0.68`, nothing on 443), so my browser can open the
-   sign-in page from home. CI and SSH use `10.11.0.68` directly.
+   the container (`10.11.0.69`, nothing on 443), so my browser can open the
+   sign-in page from home. CI and SSH use `10.11.0.69` directly.
 3. Make sure the router forwards 443 (and 80, if NPM gets its certificates
    with the HTTP challenge) to NPM.
 4. Save `https://goomba.lab.rwhq.net` as the `GOOMBA_PUBLIC_URL` repo
    variable (no trailing slash).
-5. Make sure the tailnet ACL lets `tag:ci` reach `10.11.0.68:22`, like luigi.
+5. Make sure the tailnet ACL lets `tag:ci` reach `10.11.0.69:22`, like luigi.
 
 ### 3. GitHub OAuth app
 
@@ -110,11 +116,11 @@ The bridge lives at `https://goomba.lab.rwhq.net`.
 
 ### 4. Create the container
 
-Check that `10.11.0.68` is free (it's set in `terraform/main.tf`), then merge.
-CI creates the container and the generated secrets. The deploy job is skipped
+Check that `10.11.0.69` is free (it's set in `terraform/main.tf`), then merge.
+CI creates the container, the generated secrets and the DNS record. The deploy job is skipped
 until step 5 is done.
 
-The bridge listens on `10.11.0.68:8000`, so anything on the LAN can reach it
+The bridge listens on `10.11.0.69:8000`, so anything on the LAN can reach it
 directly. OAuth still guards every tool call.
 
 ### 5. Bootstrap goomba (manual, once per container)
@@ -138,7 +144,7 @@ adduser -S -D -H -h /var/lib/calendar-bridge -s /sbin/nologin -G calendar-bridge
 ```
 
 Then pin its SSH host key, as for luigi: from the tailnet, run
-`ssh-keyscan -t ed25519 10.11.0.68`, check the fingerprint against
+`ssh-keyscan -t ed25519 10.11.0.69`, check the fingerprint against
 `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the container, and save
 the output as the `GOOMBA_KNOWN_HOSTS` repo variable.
 
@@ -151,7 +157,7 @@ Actions → Goomba → Run workflow.
 Add a proxy host:
 
 - Domain name: `goomba.lab.rwhq.net`
-- Scheme `http`, forward to `10.11.0.68`, port `8000`
+- Scheme `http`, forward to `10.11.0.69`, port `8000`
 - Access List: none (publicly accessible). The `/mcp` limit is in the
   Advanced tab below, so the sign-in pages stay reachable.
 - SSL: request a certificate and turn on Force SSL.
