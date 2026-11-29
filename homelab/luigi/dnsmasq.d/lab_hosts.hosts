@@ -1,3 +1,6 @@
 10.11.0.66 cheepcheep
 10.11.0.67 luigi
 10.11.0.67 dns
+# goomba.lab.rwhq.net goes through Nginx Proxy Manager (10.11.0.66) for HTTPS.
+# The goomba container itself is 10.11.0.68; CI and SSH use that IP directly.
+10.11.0.66 goomba

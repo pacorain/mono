@@ -90,10 +90,10 @@ The bridge lives at `https://goomba.lab.rwhq.net`.
 1. Public DNS: in the `rwhq.net` Route53 zone, add an A record for
    `goomba.lab.rwhq.net` pointing at the home IP.
 2. Home DNS: luigi answers every `lab.rwhq.net` name itself
-   (`local=/lab.rwhq.net/`), so at home the public record is never seen. Add
-   `goomba` to luigi's `lab_hosts.hosts` pointing at **NPM's** LAN address,
-   not `10.11.0.68`, which has nothing on 443. Otherwise my browser can't
-   open the sign-in page from home.
+   (`local=/lab.rwhq.net/`), so at home the public record is never seen.
+   luigi's `lab_hosts.hosts` points `goomba` at NPM (`10.11.0.66`), not at
+   the container (`10.11.0.68`, nothing on 443), so my browser can open the
+   sign-in page from home. CI and SSH use `10.11.0.68` directly.
 3. Make sure the router forwards 443 (and 80, if NPM gets its certificates
    with the HTTP challenge) to NPM.
 4. Save `https://goomba.lab.rwhq.net` as the `GOOMBA_PUBLIC_URL` repo
