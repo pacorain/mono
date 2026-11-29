@@ -6,6 +6,12 @@ resource "proxmox_virtual_environment_container" "goomba" {
 
   unprivileged = true
 
+  # systemd in Debian 13 needs nesting for its sandboxing (and to avoid
+  # slow logins), as Proxmox recommends for newer systemd containers.
+  features {
+    nesting = true
+  }
+
   initialization {
     hostname = "goomba"
     ip_config {
@@ -40,8 +46,16 @@ resource "proxmox_virtual_environment_container" "goomba" {
   }
 
   operating_system {
-    # Same template as luigi.
-    template_file_id = "local:vztmpl/alpine-3.22-default_20250617_amd64.tar.xz"
-    type             = "alpine"
+    # Debian ships openssh-server, so CI can set the container up over SSH
+    # right after it's created (see ../deploy/provision.sh). Download the
+    # template first: see "Create the container" in ../README.md.
+    template_file_id = "local:vztmpl/${local.debian_template}"
+    type             = "debian"
   }
+}
+
+locals {
+  # The exact name moves with Debian point releases. Check it with
+  # `pveam available --section system | grep debian-13`.
+  debian_template = "debian-13-standard_13.1-2_amd64.tar.zst"
 }

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Loads the secrets file and starts the bridge. Runs as the calendar-bridge
-# user under supervise-daemon (see calendar-bridge.initd).
+# user under systemd (see calendar-bridge.service).
 set -eu
 set -a
 . /etc/calendar-bridge/env

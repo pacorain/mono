@@ -186,7 +186,7 @@ jobs:
   deploy:
     name: Deploy app
     needs: apply
-    # Skipped until the container is bootstrapped and its host key is pinned.
+    # Skipped until the container's SSH host key is pinned (README step 5).
     if: github.event_name != 'pull_request' && vars.GOOMBA_KNOWN_HOSTS != ''
     runs-on: ubuntu-latest
     permissions:
@@ -223,9 +223,17 @@ jobs:
           audience: ${{ secrets.TS_AUDIENCE }}
           tags: tag:ci
           ping: ${{ vars.TAILNET_PING }}
-      - name: Copy app
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+      - name: Provision
+        # Installs Python, the service user and the config dir if they're
+        # missing. A no-op once the container is set up.
+        run: ssh goomba 'sh -s' < homelab/goomba/deploy/provision.sh
+      - name: Copy uv and the app
         working-directory: homelab/goomba
         run: |
+          # The runner's uv (x86_64 glibc) runs as is on Debian.
+          ssh goomba 'cat > /usr/local/bin/uv.new && chmod 0755 /usr/local/bin/uv.new && mv /usr/local/bin/uv.new /usr/local/bin/uv' < "$(command -v uv)"
           ssh goomba 'mkdir -p /opt/calendar-bridge && rm -rf /opt/calendar-bridge/calendar_bridge /opt/calendar-bridge/deploy'
           tar -c -C app pyproject.toml uv.lock calendar_bridge -C .. deploy \
             | ssh goomba 'tar -x -C /opt/calendar-bridge'
@@ -243,26 +251,26 @@ jobs:
           { op inject -i homelab/goomba/deploy/env.tpl; echo "PUBLIC_URL=$PUBLIC_URL"; } \
             | ssh goomba '
                 set -e
-                install -d -m 0750 -g calendar-bridge /etc/calendar-bridge
                 ( umask 027; cat > /etc/calendar-bridge/env.new )
                 chgrp calendar-bridge /etc/calendar-bridge/env.new
                 mv /etc/calendar-bridge/env.new /etc/calendar-bridge/env'
       - name: Install and restart
-        # The container runs Alpine (OpenRC), like luigi.
+        # The container runs Debian 13 (systemd).
         run: |
           ssh goomba '
             set -e
             cd /opt/calendar-bridge
             UV_PYTHON_DOWNLOADS=never uv sync --frozen --no-dev
-            install -m 0755 deploy/calendar-bridge.initd /etc/init.d/calendar-bridge
-            rc-update add calendar-bridge default
-            rc-service calendar-bridge restart'
+            install -m 0644 deploy/calendar-bridge.service /etc/systemd/system/calendar-bridge.service
+            systemctl daemon-reload
+            systemctl enable calendar-bridge
+            systemctl restart calendar-bridge'
       - name: Check health
         run: |
           ssh goomba '
             for i in 1 2 3 4 5 6 7 8 9 10; do
-              wget -qO- http://127.0.0.1:8000/healthz && exit 0
+              python3 -c "import urllib.request; print(urllib.request.urlopen(\"http://127.0.0.1:8000/healthz\", timeout=3).read().decode())" && exit 0
               sleep 3
             done
-            tail -n 50 /var/log/calendar-bridge.log
+            journalctl -u calendar-bridge -n 50 --no-pager
             exit 1'

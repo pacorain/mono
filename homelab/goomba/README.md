@@ -2,7 +2,7 @@
 
 Goomba runs the calendar bridge: a small MCP server that lets Claude read
 and add events in my iCloud Calendar. It talks CalDAV to iCloud, runs in an
-Alpine LXC on Proxmox, and is reachable from Claude through Nginx Proxy
+Debian 13 LXC on Proxmox, and is reachable from Claude through Nginx Proxy
 Manager (NPM) at `https://goomba.lab.rwhq.net`.
 
 Tools:
@@ -44,7 +44,7 @@ Other guards:
 
 ```
 app/          Python package (uv): CalDAV wrapper, MCP server, tests
-deploy/       OpenRC service, start script, secrets template (op inject)
+deploy/       systemd unit, start script, provision script, secrets template (op inject), NPM snippet
 terraform/    The LXC, its root password, the JWT signing key, and the DNS record
 ```
 
@@ -116,37 +116,34 @@ The bridge lives at `https://goomba.lab.rwhq.net`.
 
 ### 4. Create the container
 
+On the Proxmox host (`rainbow-road`), download the Debian 13 template:
+
+```sh
+pveam update
+pveam available --section system | grep debian-13
+pveam download local debian-13-standard_13.1-2_amd64.tar.zst
+```
+
+If the listed name differs, download that one and update
+`local.debian_template` in `terraform/main.tf`.
+
 Check that `10.11.0.69` is free (it's set in `terraform/main.tf`), then merge.
-CI creates the container, the generated secrets and the DNS record. The deploy job is skipped
-until step 5 is done.
+CI creates the container, the generated secrets and the DNS record. The
+deploy job is skipped until step 5 is done.
 
 The bridge listens on `10.11.0.69:8000`, so anything on the LAN can reach it
 directly. OAuth still guards every tool call.
 
-### 5. Bootstrap goomba (manual, once per container)
+### 5. Pin goomba's SSH host key (once per container)
 
-From the Proxmox host:
-
-```sh
-pct enter <goomba vmid>
-
-apk update
-apk add openssh python3 uv
-
-# sshd: key-only root login (Terraform wrote the services key)
-sed -i 's/^#\?PermitRootLogin.*/PermitRootLogin prohibit-password/' /etc/ssh/sshd_config
-rc-update add sshd default
-rc-service sshd start
-
-# service user
-addgroup -S calendar-bridge
-adduser -S -D -H -h /var/lib/calendar-bridge -s /sbin/nologin -G calendar-bridge calendar-bridge
-```
-
-Then pin its SSH host key, as for luigi: from the tailnet, run
+The Debian template ships SSH and Terraform authorizes the services key for
+root, so CI does the rest of the setup (`deploy/provision.sh`: Python, the
+`calendar-bridge` user, the config dir). It only needs to trust the host key
+first, as for luigi: from the tailnet, run
 `ssh-keyscan -t ed25519 10.11.0.69`, check the fingerprint against
-`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the container, and save
-the output as the `GOOMBA_KNOWN_HOSTS` repo variable.
+`pct exec <goomba vmid> -- ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`
+on the Proxmox host, and save the output as the `GOOMBA_KNOWN_HOSTS` repo
+variable.
 
 ### 6. Deploy
 
