@@ -14,7 +14,6 @@ error_log="/var/log/calendar-bridge.log"
 
 depend() {
 	need net
-	after tailscale
 }
 
 start_pre() {

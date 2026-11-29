@@ -2,7 +2,8 @@
 
 Goomba runs the calendar bridge: a small MCP server that lets Claude read
 and add events in my iCloud Calendar. It talks CalDAV to iCloud, runs in an
-Alpine LXC on Proxmox, and is reachable from Claude through Tailscale Funnel.
+Alpine LXC on Proxmox, and is reachable from Claude through Nginx Proxy
+Manager (NPM) at a public hostname.
 
 Tools:
 
@@ -26,6 +27,12 @@ anyone else. The GitHub OAuth app only asks for `read:user`.
 
 Other guards:
 
+- NPM only lets Anthropic's published outbound ranges reach `/mcp`
+  (`160.79.104.0/21` and `153.61.208.0/20`, from
+  platform.claude.com/docs/en/api/ip-addresses). The sign-in pages stay open
+  to any address, because my own browser opens them. Anthropic lists those
+  ranges for MCP tool calls without naming claude.ai connectors, so if Claude
+  can't reach the tools, check the NPM log for the address it came from.
 - Only Claude's redirect URIs can register as clients
   (`https://claude.ai/api/mcp/auth_callback`, and loopback for Claude Code).
 - FastMCP shows a consent page before it sends you to GitHub.
@@ -76,13 +83,15 @@ Nothing secret is in this repo. The service reads `/etc/calendar-bridge/env`
 
    It should list your calendars and count the next 7 days of events.
 
-### 2. Tailnet
+### 2. Public hostname
 
-1. In the Tailscale admin console, turn on HTTPS certificates (DNS page) and
-   give the container the `funnel` node attribute in the policy file.
-2. Make sure the tailnet ACL lets `tag:ci` reach `10.11.0.68:22`, like luigi.
-3. The public URL will be `https://goomba.<tailnet>.ts.net`. Save it
-   as the `GOOMBA_PUBLIC_URL` repo variable (no trailing slash).
+1. Pick the public hostname, for example `calendar.<your domain>`, and point
+   its public DNS record at the home IP.
+2. Make sure the router forwards 443 (and 80, if NPM gets its certificates
+   with the HTTP challenge) to NPM.
+3. Save `https://<hostname>` as the `GOOMBA_PUBLIC_URL` repo variable (no
+   trailing slash).
+4. Make sure the tailnet ACL lets `tag:ci` reach `10.11.0.68:22`, like luigi.
 
 ### 3. GitHub OAuth app
 
@@ -98,6 +107,9 @@ Check that `10.11.0.68` is free (it's set in `terraform/main.tf`), then merge.
 CI creates the container and the generated secrets. The deploy job is skipped
 until step 5 is done.
 
+The bridge listens on `10.11.0.68:8000`, so anything on the LAN can reach it
+directly. OAuth still guards every tool call.
+
 ### 5. Bootstrap goomba (manual, once per container)
 
 From the Proxmox host:
@@ -106,7 +118,7 @@ From the Proxmox host:
 pct enter <goomba vmid>
 
 apk update
-apk add openssh python3 uv tailscale
+apk add openssh python3 uv
 
 # sshd: key-only root login (Terraform wrote the services key)
 sed -i 's/^#\?PermitRootLogin.*/PermitRootLogin prohibit-password/' /etc/ssh/sshd_config
@@ -116,14 +128,6 @@ rc-service sshd start
 # service user
 addgroup -S calendar-bridge
 adduser -S -D -H -h /var/lib/calendar-bridge -s /sbin/nologin -G calendar-bridge calendar-bridge
-
-# Tailscale in userspace mode, so the unprivileged container needs no
-# /dev/net/tun. Add --tun=userspace-networking to the tailscaled options in
-# /etc/conf.d/tailscale (the variable /etc/init.d/tailscale reads).
-rc-update add tailscale default
-rc-service tailscale start
-tailscale up --hostname goomba
-tailscale funnel --bg 8000
 ```
 
 Then pin its SSH host key, as for luigi: from the tailnet, run
@@ -133,21 +137,40 @@ the output as the `GOOMBA_KNOWN_HOSTS` repo variable.
 
 ### 6. Deploy
 
-Actions → Goomba → Run workflow. Then check:
+Actions → Goomba → Run workflow.
+
+### 7. Nginx Proxy Manager
+
+Add a proxy host:
+
+- Domain name: the public hostname
+- Scheme `http`, forward to `10.11.0.68`, port `8000`
+- Access List: none (publicly accessible). The `/mcp` limit is in the
+  Advanced tab below, so the sign-in pages stay reachable.
+- SSL: request a certificate and turn on Force SSL.
+- Advanced: paste [`deploy/npm-advanced.conf`](deploy/npm-advanced.conf).
+
+Then check from home:
 
 ```sh
-curl https://goomba.<tailnet>.ts.net/healthz            # ok
-curl -i https://goomba.<tailnet>.ts.net/mcp -X POST     # 401 with WWW-Authenticate
+curl https://<hostname>/healthz                                   # ok
+curl https://<hostname>/.well-known/oauth-protected-resource/mcp   # JSON
+curl -i -X POST https://<hostname>/mcp                            # 403 from NPM (home isn't an Anthropic address)
 ```
 
-### 7. Connect Claude
+To test `/mcp` from home, add an `allow <home IP>/32;` line to the Advanced
+snippet for a while.
+
+### 8. Connect Claude
 
 In Claude, Settings → Connectors → Add custom connector:
 
-- URL: `https://goomba.<tailnet>.ts.net/mcp`
+- URL: `https://<hostname>/mcp`
 - Leave the OAuth client settings on their default.
 
 Claude opens the consent page, then GitHub. Sign in as the allowlisted user.
+Claude Code can't use this connector from home, since `/mcp` only admits
+Anthropic's addresses.
 
 ## Running locally
 

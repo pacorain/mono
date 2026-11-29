@@ -142,7 +142,7 @@ def main() -> None:
     logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"))
     calendar = ICloudCalendar(ICloudSettings.from_env())
     mcp = build_server(calendar, build_auth())
-    # Tailscale Funnel proxies the public HTTPS address to this local port.
+    # Nginx Proxy Manager proxies the public HTTPS hostname to this port.
     mcp.run(
         transport="http",
         host=os.environ.get("HOST", "127.0.0.1"),
