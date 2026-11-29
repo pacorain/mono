@@ -27,6 +27,13 @@ resource "proxmox_virtual_environment_container" "goomba" {
     }
   }
 
+  # Without this block the container gets no NIC, and ip_config above has
+  # nothing to attach to. vmbr0 is the bridge on 10.11.0.0/22, untagged.
+  network_interface {
+    name   = "eth0"
+    bridge = "vmbr0"
+  }
+
   disk {
     datastore_id = "local-lvm"
     size         = 4
