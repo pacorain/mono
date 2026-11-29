@@ -1,0 +1,27 @@
+[Unit]
+Description=iCloud Calendar MCP bridge for Claude
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=exec
+User=calendar-bridge
+Group=calendar-bridge
+# run.sh loads /etc/calendar-bridge/env (root:calendar-bridge, 0640) as shell,
+# so quoted secrets keep working exactly as op inject wrote them.
+ExecStart=/opt/calendar-bridge/deploy/run.sh
+Restart=always
+RestartSec=5
+
+# /var/lib/calendar-bridge, owned by the service user: FastMCP's encrypted
+# OAuth client store (FASTMCP_HOME).
+StateDirectory=calendar-bridge
+StateDirectoryMode=0700
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target

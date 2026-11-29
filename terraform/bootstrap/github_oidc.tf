@@ -14,6 +14,27 @@ resource "aws_iam_openid_connect_provider" "github" {
   thumbprint_list = [data.tls_certificate.github.certificates[0].sha1_fingerprint]
 }
 
+# The zone itself lives in the infra/ Pulumi stack.
+data "aws_route53_zone" "main" {
+  name = var.domain_name
+}
+
+locals {
+  # These don't take a zone ARN, so they need "*".
+  route53_list_actions = [
+    "route53:ListHostedZones",
+    "route53:ListHostedZonesByName",
+    "route53:GetChange",
+  ]
+
+  # These are limited to the one zone.
+  route53_zone_read_actions = [
+    "route53:GetHostedZone",
+    "route53:ListResourceRecordSets",
+    "route53:ListTagsForResource",
+  ]
+}
+
 # ==========
 # Plan role
 # 
@@ -59,6 +80,19 @@ data "aws_iam_policy_document" "plan_permissions" {
       aws_s3_bucket.terraform_state.arn,
       "${aws_s3_bucket.terraform_state.arn}/*"
     ]
+  }
+
+  # Lets plans read Route53 records (e.g. goomba.lab.rwhq.net).
+  statement {
+    sid       = "Route53List"
+    actions   = local.route53_list_actions
+    resources = ["*"]
+  }
+
+  statement {
+    sid       = "Route53ZoneRead"
+    actions   = local.route53_zone_read_actions
+    resources = [data.aws_route53_zone.main.arn]
   }
 }
 
@@ -110,6 +144,34 @@ data "aws_iam_policy_document" "apply_permissions" {
       aws_s3_bucket.terraform_state.arn,
       "${aws_s3_bucket.terraform_state.arn}/*",
     ]
+  }
+
+  statement {
+    sid       = "Route53List"
+    effect    = "Allow"
+    actions   = local.route53_list_actions
+    resources = ["*"]
+  }
+
+  statement {
+    sid       = "Route53ZoneRead"
+    effect    = "Allow"
+    actions   = local.route53_zone_read_actions
+    resources = [data.aws_route53_zone.main.arn]
+  }
+
+  # Applies may only change records under lab.<domain>, in that zone.
+  statement {
+    sid       = "Route53LabRecords"
+    effect    = "Allow"
+    actions   = ["route53:ChangeResourceRecordSets"]
+    resources = [data.aws_route53_zone.main.arn]
+
+    condition {
+      test     = "ForAllValues:StringLike"
+      variable = "route53:ChangeResourceRecordSetsNormalizedRecordNames"
+      values   = ["lab.${var.domain_name}", "*.lab.${var.domain_name}"]
+    }
   }
 }
 
