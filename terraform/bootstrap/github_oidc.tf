@@ -20,13 +20,18 @@ data "aws_route53_zone" "main" {
 }
 
 locals {
-  route53_read_actions = [
-    "route53:GetHostedZone",
+  # These don't take a zone ARN, so they need "*".
+  route53_list_actions = [
     "route53:ListHostedZones",
     "route53:ListHostedZonesByName",
+    "route53:GetChange",
+  ]
+
+  # These are limited to the one zone.
+  route53_zone_read_actions = [
+    "route53:GetHostedZone",
     "route53:ListResourceRecordSets",
     "route53:ListTagsForResource",
-    "route53:GetChange",
   ]
 }
 
@@ -77,11 +82,17 @@ data "aws_iam_policy_document" "plan_permissions" {
     ]
   }
 
-  # Lets plans read Route53 zones and records (e.g. goomba.lab.rwhq.net).
+  # Lets plans read Route53 records (e.g. goomba.lab.rwhq.net).
   statement {
-    sid       = "Route53Read"
-    actions   = local.route53_read_actions
+    sid       = "Route53List"
+    actions   = local.route53_list_actions
     resources = ["*"]
+  }
+
+  statement {
+    sid       = "Route53ZoneRead"
+    actions   = local.route53_zone_read_actions
+    resources = [data.aws_route53_zone.main.arn]
   }
 }
 
@@ -136,10 +147,17 @@ data "aws_iam_policy_document" "apply_permissions" {
   }
 
   statement {
-    sid       = "Route53Read"
+    sid       = "Route53List"
     effect    = "Allow"
-    actions   = local.route53_read_actions
+    actions   = local.route53_list_actions
     resources = ["*"]
+  }
+
+  statement {
+    sid       = "Route53ZoneRead"
+    effect    = "Allow"
+    actions   = local.route53_zone_read_actions
+    resources = [data.aws_route53_zone.main.arn]
   }
 
   # Applies may only change records under lab.<domain>, in that zone.
