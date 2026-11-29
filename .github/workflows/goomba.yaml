@@ -64,6 +64,8 @@ jobs:
         run: terraform fmt -check
       - name: Run Terraform Plan
         id: plan
+        # Refresh is on so the plan sees what Proxmox actually has, such as a
+        # container that was deleted or a change that failed partway.
         env:
           OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
         run: |
@@ -73,7 +75,6 @@ jobs:
             plan \
             -no-color \
             -input=false \
-            -refresh=false \
             -lock=false \
             -out=goomba.tfplan \
             2>&1 | tee plan.txt
