@@ -1,0 +1,157 @@
+# Calendar Bridge
+
+A small MCP server that lets Claude read and add events in my iCloud
+Calendar. It talks CalDAV to iCloud, runs in an Alpine LXC on Proxmox, and is
+reachable from Claude through Tailscale Funnel.
+
+Tools:
+
+- `list_calendars`: the event calendars and their ids.
+- `list_events`: events in a date range, with recurring events split into
+  single occurrences.
+- `create_event`: adds a new event. There is no update or delete on purpose.
+
+## How auth works
+
+Claude's custom connectors sign in with OAuth: Claude registers itself with
+the server (dynamic client registration, or Claude's published client
+metadata document), then sends me through a browser sign-in.
+
+The server uses FastMCP's `GitHubProvider`, an OAuth proxy. Claude talks
+OAuth to the bridge, and the bridge sends me to GitHub to sign in, so there's
+no user database or password here. GitHub only proves who I am; anyone can
+sign in with GitHub, so `AllowlistGitHubProvider` checks the GitHub login
+behind every request against `ALLOWED_GITHUB_LOGINS` and answers 401 for
+anyone else. The GitHub OAuth app only asks for `read:user`.
+
+Other guards:
+
+- Only Claude's redirect URIs can register as clients
+  (`https://claude.ai/api/mcp/auth_callback`, and loopback for Claude Code).
+- FastMCP shows a consent page before it sends you to GitHub.
+- To sign Claude out everywhere, regenerate the
+  `calendar-bridge-jwt-signing-key` item and redeploy, or revoke the OAuth app
+  at github.com/settings/applications.
+
+## Layout
+
+```
+app/          Python package (uv): CalDAV wrapper, MCP server, tests
+deploy/       OpenRC service, start script, secrets template (op inject)
+terraform/    The LXC, its root password, and the JWT signing key
+```
+
+CI is `.github/workflows/calendar-bridge.yaml`: tests and `terraform plan` on
+PRs; on `main`, apply, then copy the app to the container, write its
+secrets, and restart it, the same way the Luigi workflow does.
+
+## Secrets
+
+Nothing secret is in this repo. The service reads `/etc/calendar-bridge/env`
+(root and the service user only), which CI renders from `deploy/env.tpl` with
+`op inject`. All items live in the 1Password vault Terraform already writes
+`luigi-root-password` to (`adcbsm44sq5jkjf5hh7jmhdtg4`):
+
+| Item | Made by | Fields |
+| --- | --- | --- |
+| `calendar-bridge-icloud` | me, Login item | username = Apple ID email, password = app-specific password |
+| `calendar-bridge-github-oauth` | me, API Credential item | username = client ID, credential = client secret |
+| `calendar-bridge-jwt-signing-key` | Terraform | password |
+| `calendar-bridge-root-password` | Terraform | password |
+
+## Steps to set it up
+
+### 1. Prove CalDAV
+
+1. At account.apple.com, go to Sign-In and Security, then App-Specific
+   Passwords, and make one called `calendar-bridge`.
+2. Save it in 1Password as the `calendar-bridge-icloud` Login item above.
+3. Run the read-only check from `app/`:
+
+   ```sh
+   ICLOUD_APPLE_ID="$(op read 'op://adcbsm44sq5jkjf5hh7jmhdtg4/calendar-bridge-icloud/username')" \
+   ICLOUD_APP_PASSWORD="$(op read 'op://adcbsm44sq5jkjf5hh7jmhdtg4/calendar-bridge-icloud/password')" \
+   uv run python -m calendar_bridge.check
+   ```
+
+   It should list your calendars and count the next 7 days of events.
+
+### 2. Tailnet
+
+1. In the Tailscale admin console, turn on HTTPS certificates (DNS page) and
+   give the container the `funnel` node attribute in the policy file.
+2. Make sure the tailnet ACL lets `tag:ci` reach `10.11.0.68:22`, like luigi.
+3. The public URL will be `https://calendar-bridge.<tailnet>.ts.net`. Save it
+   as the `CALENDAR_BRIDGE_PUBLIC_URL` repo variable (no trailing slash).
+
+### 3. GitHub OAuth app
+
+1. At github.com/settings/developers, create a new OAuth App:
+   - Homepage URL: the public URL
+   - Authorization callback URL: `<public URL>/auth/callback`
+2. Generate a client secret and save the client ID and secret as the
+   `calendar-bridge-github-oauth` API Credential item.
+
+### 4. Create the container
+
+Check that `10.11.0.68` is free (it's set in `terraform/main.tf`), then merge.
+CI creates the container and the generated secrets. The deploy job is skipped
+until step 5 is done.
+
+### 5. Bootstrap (manual, once per container)
+
+From the Proxmox host:
+
+```sh
+pct enter <calendar-bridge vmid>
+
+apk update
+apk add openssh python3 uv tailscale
+
+# sshd: key-only root login (Terraform wrote the services key)
+sed -i 's/^#\?PermitRootLogin.*/PermitRootLogin prohibit-password/' /etc/ssh/sshd_config
+rc-update add sshd default
+rc-service sshd start
+
+# service user
+addgroup -S calendar-bridge
+adduser -S -D -H -h /var/lib/calendar-bridge -s /sbin/nologin -G calendar-bridge calendar-bridge
+
+# Tailscale in userspace mode, so the unprivileged container needs no
+# /dev/net/tun. Add --tun=userspace-networking to the tailscaled options in
+# /etc/conf.d/tailscale (the variable /etc/init.d/tailscale reads).
+rc-update add tailscale default
+rc-service tailscale start
+tailscale up --hostname calendar-bridge
+tailscale funnel --bg 8000
+```
+
+Then pin its SSH host key, as for luigi: from the tailnet, run
+`ssh-keyscan -t ed25519 10.11.0.68`, check the fingerprint against
+`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the container, and save
+the output as the `CALENDAR_BRIDGE_KNOWN_HOSTS` repo variable.
+
+### 6. Deploy
+
+Actions → Calendar Bridge → Run workflow. Then check:
+
+```sh
+curl https://calendar-bridge.<tailnet>.ts.net/healthz            # ok
+curl -i https://calendar-bridge.<tailnet>.ts.net/mcp -X POST     # 401 with WWW-Authenticate
+```
+
+### 7. Connect Claude
+
+In Claude, Settings → Connectors → Add custom connector:
+
+- URL: `https://calendar-bridge.<tailnet>.ts.net/mcp`
+- Leave the OAuth client settings on their default.
+
+Claude opens the consent page, then GitHub. Sign in as the allowlisted user.
+
+## Running locally
+
+```sh
+cd app
+uv run pytest
+```

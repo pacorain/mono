@@ -1,0 +1,25 @@
+#!/sbin/openrc-run
+# OpenRC service for the iCloud Calendar MCP bridge (Alpine).
+
+name="calendar-bridge"
+description="iCloud Calendar MCP bridge for Claude"
+
+supervisor="supervise-daemon"
+command="/opt/calendar-bridge/deploy/run.sh"
+command_user="calendar-bridge:calendar-bridge"
+respawn_delay=5
+respawn_max=0
+output_log="/var/log/calendar-bridge.log"
+error_log="/var/log/calendar-bridge.log"
+
+depend() {
+	need net
+	after tailscale
+}
+
+start_pre() {
+	checkpath -d -m 0700 -o calendar-bridge:calendar-bridge /var/lib/calendar-bridge
+	checkpath -f -m 0640 -o calendar-bridge:calendar-bridge /var/log/calendar-bridge.log
+	# Secrets: readable by root and the service user only.
+	checkpath -f -m 0640 -o root:calendar-bridge /etc/calendar-bridge/env
+}
