@@ -270,7 +270,8 @@ jobs:
               exit 1
             fi
             op item create --category "Secure Note" --vault adcbsm44sq5jkjf5hh7jmhdtg4 \
-              --title parakarry-ssh-host-key --tags terraform,ssh "notesPlain=$known" > /dev/null
+              --title parakarry-ssh-host-key --tags terraform,ssh "notesPlain=$known" \
+              < /dev/null > /dev/null # op reads a piped stdin as an item template
             echo "First sight of parakarry: trusted and saved its host key."
           fi
           printf '%s\n' "$known" | sed 's/^[^ ]*/parakarry,10.11.0.73/' > ~/.ssh/known_hosts
