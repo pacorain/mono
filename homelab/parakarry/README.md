@@ -50,7 +50,12 @@ Nothing secret is in this repo. In the vault Terraform already writes to
 
 - `10.11.0.73` is set in `terraform/main.tf` (.70 was taken).
 - The tailnet policy lets `tag:ci` reach `10.11.0.73:22`, like goomba (added Dec 6).
-- The Debian 13 template goomba uses must still be on `rainbow-road`.
+- parakarry runs on `peach-beach`. That node needs the Debian 13 template
+  goomba uses (`local` storage is per node), so on peach-beach run
+  `pveam update && pveam download local debian-13-standard_13.1-2_amd64.tar.zst`.
+- peach-beach needs a `local-lvm` storage (the container's disk) and the
+  `vmbr0` bridge, and CI's Proxmox token needs the same rights there as on
+  rainbow-road.
 
 ### 2. Merge
 

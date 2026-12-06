@@ -2,7 +2,7 @@ resource "proxmox_virtual_environment_container" "parakarry" {
   description = "Stalwart mail server (LAN and tailnet only for now)"
 
   pool_id   = local.pool
-  node_name = "rainbow-road"
+  node_name = "peach-beach" # Austin's pick; it was empty.
 
   unprivileged = true
 
@@ -52,8 +52,8 @@ resource "proxmox_virtual_environment_container" "parakarry" {
   }
 
   operating_system {
-    # Same template as goomba (see homelab/goomba/README.md, "Create the
-    # container"), already downloaded on rainbow-road.
+    # Same template as goomba. `local` storage is per node, so it has to be
+    # downloaded on peach-beach too (see homelab/parakarry/README.md).
     template_file_id = "local:vztmpl/${local.debian_template}"
     type             = "debian"
   }
