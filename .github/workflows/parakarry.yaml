@@ -7,7 +7,7 @@ on:
   push:
     branches: [ "main" ]
     paths: [ "homelab/parakarry/**/*", ".github/workflows/parakarry.yaml" ]
-  # Re-run the deploy after pinning the host key (see homelab/parakarry/README.md).
+  # Re-run the deploy by hand (see homelab/parakarry/README.md).
   workflow_dispatch:
 
 env:
@@ -196,8 +196,7 @@ jobs:
   deploy:
     name: Deploy Stalwart
     needs: apply
-    # Skipped until the container's SSH host key is pinned (README step 3).
-    if: github.event_name != 'pull_request' && vars.PARAKARRY_KNOWN_HOSTS != ''
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       id-token: write
@@ -212,12 +211,10 @@ jobs:
         # root on parakarry (see homelab/parakarry/terraform/one_password.tf).
         env:
           OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
-          KNOWN_HOSTS: ${{ vars.PARAKARRY_KNOWN_HOSTS }}
         run: |
           install -m 700 -d ~/.ssh
           ( umask 077
             op read "op://yu7fihprz6dmby76gpkpsh7rdy/32vl6nu353ofade3fr3d7cre5e/private key?ssh-format=openssh" > ~/.ssh/parakarry )
-          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
           cat > ~/.ssh/config <<'EOF'
           Host parakarry
             HostName 10.11.0.73
@@ -249,6 +246,35 @@ jobs:
           audience: ${{ secrets.TS_AUDIENCE }}
           tags: tag:ci
           ping: ${{ vars.TAILNET_PING }}
+      - name: Trust parakarry's host key
+        # Trust on first use: the first deploy after the container is created
+        # scans its ed25519 key and saves it in 1Password; every later deploy
+        # checks against that saved key. If the container is ever rebuilt,
+        # delete the parakarry-ssh-host-key item so the next deploy scans
+        # again (see homelab/parakarry/README.md).
+        env:
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          ITEM: op://adcbsm44sq5jkjf5hh7jmhdtg4/parakarry-ssh-host-key/notesPlain
+        run: |
+          if known=$(op read "$ITEM" 2>/dev/null) && [ -n "$known" ]; then
+            echo "Using the host key saved in 1Password."
+          else
+            # A new container can take a moment to start sshd.
+            for _ in $(seq 1 30); do
+              known=$(ssh-keyscan -T 5 -t ed25519 10.11.0.73 2>/dev/null | grep -v '^#' || true)
+              [ -n "$known" ] && break
+              sleep 5
+            done
+            if [ -z "$known" ]; then
+              echo "::error::parakarry (10.11.0.73) didn't answer on port 22"
+              exit 1
+            fi
+            op item create --category "Secure Note" --vault adcbsm44sq5jkjf5hh7jmhdtg4 \
+              --title parakarry-ssh-host-key --tags terraform,ssh "notesPlain=$known" > /dev/null
+            echo "First sight of parakarry: trusted and saved its host key."
+          fi
+          printf '%s\n' "$known" | sed 's/^[^ ]*/parakarry,10.11.0.73/' > ~/.ssh/known_hosts
+          ssh-keygen -lf ~/.ssh/known_hosts
       - name: Provision
         # Creates the stalwart user and its directories if they're missing.
         run: ssh parakarry 'sh -s' < homelab/parakarry/deploy/provision.sh

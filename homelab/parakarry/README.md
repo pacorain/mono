@@ -42,6 +42,7 @@ Nothing secret is in this repo. In the vault Terraform already writes to
 | --- | --- | --- |
 | `parakarry-root-password` | Terraform | root on the container |
 | `parakarry-admin-password` | Terraform | `admin@rwhq.net` in Stalwart |
+| `parakarry-ssh-host-key` | First deploy | parakarry's SSH host key, trusted on first sight |
 | `parakarry-domains` (optional) | You | Extra mail domains, one per line in the note; see `stalwart/README.md` |
 
 ## Steps to set it up
@@ -59,21 +60,23 @@ Nothing secret is in this repo. In the vault Terraform already writes to
 
 ### 2. Merge
 
-CI creates the container and the admin password. The luigi workflow adds
-`parakarry.lab.rwhq.net` → `10.11.0.73` to home DNS. The deploy job is
-skipped until step 3 is done.
+CI creates the container and the admin password, then deploys Stalwart
+right away. The luigi workflow adds `parakarry.lab.rwhq.net` → `10.11.0.73`
+to home DNS.
 
-### 3. Pin parakarry's SSH host key (once per container)
+### 3. Host key (automatic)
 
-From the tailnet, run `ssh-keyscan -t ed25519 10.11.0.73`, check the
-fingerprint against
-`pct exec <parakarry vmid> -- ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`
-on the Proxmox host, and save the output as the `PARAKARRY_KNOWN_HOSTS` repo
-variable.
+The deploy trusts parakarry's SSH host key the first time it sees it, right
+after the container is created, and saves it as the
+`parakarry-ssh-host-key` Secure Note in the same vault. Every later deploy
+checks against that note. If the container is ever destroyed and rebuilt,
+the deploy will fail with "Host key verification failed"; delete that
+note and re-run the workflow (Actions → Parakarry → Run workflow).
 
-### 4. Deploy
+### 4. Re-deploying
 
-Actions → Parakarry → Run workflow.
+Changes under `homelab/parakarry/` deploy when they merge. To deploy again
+without a change, use Actions → Parakarry → Run workflow.
 
 ### 5. Look around
 
