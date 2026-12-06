@@ -289,6 +289,24 @@ jobs:
           ssh -f -N -o ExitOnForwardFailure=yes -L 18080:127.0.0.1:8080 parakarry
           plan="$RUNNER_TEMP/plan.ndjson"
           ( umask 077; op inject -i homelab/parakarry/stalwart/plan.ndjson.tpl -o "$plan" )
+          # Extra domains live in 1Password, not the repo (see stalwart/README.md).
+          # No item, or an empty one, means only the domains in the plan.
+          extra=$(op read "op://adcbsm44sq5jkjf5hh7jmhdtg4/parakarry-domains/notesPlain" 2>/dev/null || true)
+          count=0
+          while IFS= read -r d; do
+            d=$(printf '%s' "$d" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')
+            [ -n "$d" ] || continue
+            echo "::add-mask::$d"
+            if ! printf '%s' "$d" | grep -Eq '^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}$'; then
+              echo "::error::parakarry-domains has an entry that isn't a domain name (line $((count + 1)))"
+              rm -f "$plan"
+              exit 1
+            fi
+            count=$((count + 1))
+            jq -cn --arg name "$d" --arg id "extra$count" \
+              '{"@type":"upsert",object:"Domain",matchOn:["name"],value:{($id):{name:$name}}}' >> "$plan"
+          done < <(printf '%s\n' "$extra" | tr ',' '\n')
+          echo "Extra domains from 1Password: $count"
           status=0
           STALWART_URL=http://127.0.0.1:18080 \
           STALWART_USER=deploy \

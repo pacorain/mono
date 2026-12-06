@@ -35,15 +35,21 @@ removed ones go away) and get real certificates.
 
 ## Adding another domain
 
-Stalwart serves any number of domains. Add one line per domain next to the
-first, with its own `#id`:
+Only `rwhq.net` is named in the repo. Other domains live in 1Password, so
+their names stay out of mono:
 
-```json
-{"@type":"upsert","object":"Domain","matchOn":["name"],"value":{"dom2":{"name":"example.org"}}}
-```
+- Item `parakarry-domains` (a Secure Note) in the vault Terraform writes to
+  (`adcbsm44sq5jkjf5hh7jmhdtg4`).
+- In the note, one domain per line, e.g. `example.org`. Commas work too.
 
-`rwhq.net` stays the default (`defaultDomainId`). Mailboxes on the new
-domain are separate `Account` lines with `"domainId":"#dom2"`.
+On every deploy the Apply plan step reads the note, masks each name in the
+logs, and adds one `Domain` upsert per name to the plan. If the item is
+missing or empty, it adds nothing. An entry that isn't a domain name fails
+the deploy before anything is applied.
+
+`rwhq.net` stays the default domain. Taking a name out of the note doesn't
+delete that domain from Stalwart (the plan only upserts); remove it in the
+web admin.
 
 ## Changing it
 

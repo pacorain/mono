@@ -42,6 +42,7 @@ Nothing secret is in this repo. In the vault Terraform already writes to
 | --- | --- | --- |
 | `parakarry-root-password` | Terraform | root on the container |
 | `parakarry-admin-password` | Terraform | `admin@rwhq.net` in Stalwart |
+| `parakarry-domains` (optional) | You | Extra mail domains, one per line in the note; see `stalwart/README.md` |
 
 ## Steps to set it up
 
