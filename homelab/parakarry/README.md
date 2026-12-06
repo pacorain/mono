@@ -22,7 +22,8 @@ sieve/       Mail rules, one day deployed per mailbox; see sieve/README.md
 CI is `.github/workflows/parakarry.yaml`: on PRs it checks the plan file and
 runs `terraform plan`; on `main` it applies, then deploys Stalwart:
 
-1. Provision the `stalwart` user and its directories.
+1. Trust parakarry's SSH host key on first sight (saved in 1Password), then
+   provision the `stalwart` user and its directories.
 2. Copy the pinned Stalwart binary (checked against a sha256 in the
    workflow), `config.json`, the env file and the systemd unit.
 3. Restart Stalwart in recovery mode with an admin login made up for this
