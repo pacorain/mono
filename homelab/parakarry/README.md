@@ -41,14 +41,14 @@ Nothing secret is in this repo. In the vault Terraform already writes to
 | Item | Made by | Used for |
 | --- | --- | --- |
 | `parakarry-root-password` | Terraform | root on the container |
-| `parakarry-admin-password` | Terraform | `admin@rainwater.family` in Stalwart |
+| `parakarry-admin-password` | Terraform | `admin@rwhq.net` in Stalwart |
 
 ## Steps to set it up
 
 ### 1. Before merging
 
 - `10.11.0.73` is set in `terraform/main.tf` (.70 was taken).
-- Make sure the tailnet ACL lets `tag:ci` reach `10.11.0.73:22`, like goomba.
+- The tailnet policy lets `tag:ci` reach `10.11.0.73:22`, like goomba (added Dec 6).
 - The Debian 13 template goomba uses must still be on `rainbow-road`.
 
 ### 2. Merge
@@ -72,7 +72,7 @@ Actions → Parakarry → Run workflow.
 ### 5. Look around
 
 Open `http://parakarry.lab.rwhq.net:8080/admin` from home or the tailnet and
-sign in as `admin@rainwater.family` with the `parakarry-admin-password`
+sign in as `admin@rwhq.net` with the `parakarry-admin-password`
 item. HTTPS on 443 and IMAPS on 993 work too, but with whatever certificate
 Stalwart makes up until certificates are set up, so expect a warning.
 

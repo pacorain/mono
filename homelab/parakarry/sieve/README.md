@@ -6,7 +6,7 @@ Nothing deploys these yet. They need a mailbox to belong to, and this first
 piece only creates the admin account. The plan for later:
 
 - One folder per mailbox, named after the address, e.g.
-  `austin@rainwater.family/`. Each `.sieve` file in it is one user script.
+  `austin@rwhq.net/`. Each `.sieve` file in it is one user script.
 - CI uploads them over JMAP (`SieveScript/set`) and activates the one named
   `main.sieve` (only one script can be active; it can `include` the others).
 - The small agent service on top of Stalwart reads mail over JMAP and
