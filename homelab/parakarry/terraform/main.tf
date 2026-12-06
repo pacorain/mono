@@ -15,8 +15,8 @@ resource "proxmox_virtual_environment_container" "parakarry" {
     hostname = "parakarry"
     ip_config {
       ipv4 {
-        # Next to goomba (.69). Check it's free before applying.
-        address = "10.11.0.70/22"
+        # Austin picked .73 (.70 is taken).
+        address = "10.11.0.73/22"
         gateway = "10.11.0.1"
       }
     }

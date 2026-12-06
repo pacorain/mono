@@ -13,7 +13,7 @@ proposes Sieve rules as PRs, and finally MX records and outbound delivery.
 ## Layout
 
 ```
-terraform/   The Debian 13 LXC (10.11.0.70), its root password, the Stalwart admin password
+terraform/   The Debian 13 LXC (10.11.0.73), its root password, the Stalwart admin password
 deploy/      systemd unit, env file, provision script
 stalwart/    config.json (where the data lives) and plan.ndjson.tpl (everything else), see stalwart/README.md
 sieve/       Mail rules, one day deployed per mailbox; see sieve/README.md
@@ -47,19 +47,19 @@ Nothing secret is in this repo. In the vault Terraform already writes to
 
 ### 1. Before merging
 
-- Check that `10.11.0.70` is free (it's set in `terraform/main.tf`).
-- Make sure the tailnet ACL lets `tag:ci` reach `10.11.0.70:22`, like goomba.
+- `10.11.0.73` is set in `terraform/main.tf` (.70 was taken).
+- Make sure the tailnet ACL lets `tag:ci` reach `10.11.0.73:22`, like goomba.
 - The Debian 13 template goomba uses must still be on `rainbow-road`.
 
 ### 2. Merge
 
 CI creates the container and the admin password. The luigi workflow adds
-`parakarry.lab.rwhq.net` → `10.11.0.70` to home DNS. The deploy job is
+`parakarry.lab.rwhq.net` → `10.11.0.73` to home DNS. The deploy job is
 skipped until step 3 is done.
 
 ### 3. Pin parakarry's SSH host key (once per container)
 
-From the tailnet, run `ssh-keyscan -t ed25519 10.11.0.70`, check the
+From the tailnet, run `ssh-keyscan -t ed25519 10.11.0.73`, check the
 fingerprint against
 `pct exec <parakarry vmid> -- ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`
 on the Proxmox host, and save the output as the `PARAKARRY_KNOWN_HOSTS` repo

@@ -220,7 +220,7 @@ jobs:
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
           cat > ~/.ssh/config <<'EOF'
           Host parakarry
-            HostName 10.11.0.70
+            HostName 10.11.0.73
             User root
             IdentityFile ~/.ssh/parakarry
             IdentitiesOnly yes
