@@ -24,6 +24,16 @@ Plans can't have comments, so the notes live here.
    comes from the `parakarry-admin-password` 1Password item (Terraform makes
    it). Every deploy sets the password to that item's value again, so
    1Password is the source of truth.
+4. **AllowedIp** `10.11.0.0/22`, the home lab LAN. Stalwart's auto-ban
+   closes every connection from an address once it counts too many failed
+   sign-ins or "scanning" requests from it, and bans don't expire. Nginx
+   Proxy Manager (10.11.0.66) forwards every web visitor to `mail.rwhq.net`,
+   and tailnet traffic usually arrives from the subnet router's LAN address
+   (Tailscale's default source NAT), so one bad visitor or enough failed
+   sign-ins would ban those for everyone. That happened on Dec 7: connections from cheep-cheep and rainbow-road were
+   reset while 192.168 hosts worked. Allowed addresses are never banned, and
+   adding one lifts an existing ban once Stalwart restarts (every deploy
+   does). The trade-off: Stalwart doesn't ban anything that comes through NPM.
 
 No listeners are in the plan, so Stalwart creates its defaults on first
 start, all on every interface: SMTP 25, submissions 465, IMAPS 993, POP3S
