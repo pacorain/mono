@@ -55,15 +55,20 @@ Nothing secret is in this repo. In the vault Terraform already writes to
 - parakarry runs on `peach-beach`. That node needs the Debian 13 template
   goomba uses (`local` storage is per node), so on peach-beach run
   `pveam update && pveam download local debian-13-standard_13.1-2_amd64.tar.zst`.
+- CI's apply role may only change `mail.rwhq.net` once `terraform/bootstrap`
+  is applied with the `mail.<domain>` entry in `github_oidc.tf`. Bootstrap
+  keeps its state locally, so apply it by hand from `terraform/bootstrap`
+  before merging a change that touches `terraform/dns.tf`.
 - peach-beach needs a `local-lvm` storage (the container's disk) and the
   `vmbr0` bridge, and CI's Proxmox token needs the same rights there as on
   rainbow-road.
 
 ### 2. Merge
 
-CI creates the container and the admin password, then deploys Stalwart
-right away. The luigi workflow adds `parakarry.lab.rwhq.net` → `10.11.0.73`
-to home DNS.
+CI creates the container, the admin password and the public
+`mail.rwhq.net` record (home IP, from the `home-public-ip` item), then deploys
+Stalwart right away. The luigi workflow adds `parakarry.lab.rwhq.net` →
+`10.11.0.73` and `mail.rwhq.net` → `10.11.0.66` (NPM) to home DNS.
 
 ### 3. Host key (automatic)
 
@@ -81,10 +86,14 @@ without a change, use Actions → Parakarry → Run workflow.
 
 ### 5. Look around
 
-Open `http://parakarry.lab.rwhq.net:8080/admin` from home or the tailnet and
-sign in as `admin@rwhq.net` with the `parakarry-admin-password`
-item. HTTPS on 443 and IMAPS on 993 work too, but with whatever certificate
-Stalwart makes up until certificates are set up, so expect a warning.
+Open `https://mail.rwhq.net/admin` once Nginx Proxy Manager has a proxy
+host for it (`mail.rwhq.net` → `http://10.11.0.73:8080`, websockets on, with a
+Let's Encrypt certificate). Opening the web admin by IP gave "Unknown client
+id"; reaching it by the server's own name should avoid that. Sign in as
+`admin@rwhq.net` with the `parakarry-admin-password` item. Stalwart's own
+HTTPS on 443 and IMAPS on 993 (at `parakarry.lab.rwhq.net`) work too, but with
+whatever certificate Stalwart makes up until certificates are set up, so
+expect a warning.
 
 ## If something goes wrong
 

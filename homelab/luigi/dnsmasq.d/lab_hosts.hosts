@@ -6,3 +6,8 @@
 10.11.0.66 goomba
 # Stalwart mail server, LAN and tailnet only for now (no NPM in front).
 10.11.0.73 parakarry
+# mail.rwhq.net is parakarry's public name. Like goomba, it goes through Nginx
+# Proxy Manager at home so the web admin gets NPM's certificate. Mail apps
+# (IMAP 993, submission 465) need an NPM stream for those ports, or point this
+# line at 10.11.0.73 instead.
+10.11.0.66 mail.rwhq.net

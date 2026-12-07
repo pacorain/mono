@@ -18,7 +18,7 @@ Plans can't have comments, so the notes live here.
    re-running it changes nothing. Certificates and DNS records stay manual (Stalwart's defaults),
    so nothing is published anywhere. DKIM management is Stalwart's default
    (automatic); it only matters once mail goes out.
-2. **SystemSettings**: the server calls itself `parakarry.lab.rwhq.net` and
+2. **SystemSettings**: the server calls itself `mail.rwhq.net` and
    uses the domain above by default.
 3. **Account** `admin@rwhq.net` with the Admin role. Its password
    comes from the `parakarry-admin-password` 1Password item (Terraform makes
@@ -28,8 +28,9 @@ Plans can't have comments, so the notes live here.
 No listeners are in the plan, so Stalwart creates its defaults on first
 start, all on every interface: SMTP 25, submissions 465, IMAPS 993, POP3S
 995, ManageSieve 4190, HTTPS 443 and plain HTTP 8080 (web admin and JMAP).
-That's fine while parakarry is LAN and tailnet only: nothing forwards to it
-and no public DNS points at it. Before it faces the internet, the plan
+That's fine while only the web admin faces out: `mail.rwhq.net` points at the
+home IP, but the router forwards only 443, to Nginx Proxy Manager, so SMTP and
+IMAP aren't reachable from outside. Before it faces the internet, the plan
 should pin listeners down (`NetworkListener`, ideally with `reconcile` so
 removed ones go away) and get real certificates.
 
