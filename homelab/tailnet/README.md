@@ -22,8 +22,9 @@ Actions logs and PR comments are too; review policy changes in the PR diff.
 Edits made in the admin console aren't kept: the next apply overwrites them,
 and the next plan shows a change you didn't make in the PR.
 
-The policy file is public here like the rest of the repo, so keep email
-addresses out of it (use `autogroup:admin`, `autogroup:member`, tags).
+The policy file is public here like the rest of the repo. It names only the
+owner's login, which is already in the commit history; prefer autogroups and
+tags over adding more addresses.
 
 ## Credentials
 
@@ -51,11 +52,11 @@ roles already cover it.
    in the table above. Copy each one's Client ID and Audience.
 2. Add the four values as repository secrets (Settings → Secrets and
    variables → Actions).
-3. Replace the placeholder in `policy.hujson` with the live policy, exactly as
-   the admin console's editor shows it, then fold in any changes from the
-   placeholder that you want to keep (the lakitu rules, the tests).
-4. Re-run the PR's plan. It should say `1 to import`. Merge, and the apply
-   adopts the live policy and writes this file.
+3. Make sure nobody has edited the policy in the admin console since it was
+   copied into `policy.hujson` (Dec 13), or copy those edits in too.
+4. Re-run the PR's plan. It should say `1 to import, 1 to change` (the change
+   adds the lakitu grants and the tests). Merge, and the apply adopts the live
+   policy and writes this file.
 
 The `import` block in `terraform/import.tf` can stay; it does nothing once
 the policy is in state.

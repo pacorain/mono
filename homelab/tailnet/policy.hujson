@@ -1,34 +1,78 @@
 // Tailnet policy file. Terraform in ./terraform applies it on merge to main.
 // See https://tailscale.com/kb/1395/tailnet-policy-file
 {
-	// PLACEHOLDER until the live policy is pasted in: rebuilt only from what
-	// mono knows, so merging it as is would drop every rule not listed here.
+	"acls": [
+		{
+			"action": "accept",
+			"src":    ["tag:ci"],
+			"dst":    ["10.11.0.1:8006"],
+		},
+	],
 
-	"tagOwners": {
-		"tag:ci": ["autogroup:admin"],
-		// lakitu, the DigitalOcean mail relay (PRs 24 and 25).
-		"tag:lakitu": ["tag:ci"],
-	},
+	"autoApprovers": {"routes": {"10.11.0.0/22": ["tag:mario-kart"]}},
 
 	"grants": [
-		// Assumed: admins' own devices reach everything.
-		{"src": ["autogroup:admin"], "dst": ["*"], "ip": ["*"]},
+		{
+			"src": ["hey@paco.wtf"],
+			"dst": ["*"],
+			"ip":  ["*"],
+		},
+		// Luigi DNS deploy
+		{
+			"src": ["tag:ci"],
+			"dst": ["10.11.0.67"],
+			"ip":  ["22"],
+		},
+		// Goomba calendar proxy deploy
+		{
+			"src": ["tag:ci"],
+			"dst": ["10.11.0.69"],
+			"ip":  ["22"],
+		},
+		// Parakarry mail server deploy
+		{"src": ["tag:ci"], "dst": ["10.11.0.73"], "ip": ["22"]},
 
-		// CI deploys over SSH: luigi, goomba, parakarry.
-		{"src": ["tag:ci"], "dst": ["10.11.0.67", "10.11.0.69", "10.11.0.73"], "ip": ["22"]},
-		// TODO: CI to the Proxmox API (its address is only in 1Password).
-
-		// lakitu: CI deploys, HAProxy to parakarry, parakarry to Postfix.
+		// Lakitu mail relay: CI deploys, HAProxy to parakarry, parakarry to Postfix
 		{"src": ["tag:ci"], "dst": ["tag:lakitu"], "ip": ["22"]},
 		{"src": ["tag:lakitu"], "dst": ["10.11.0.73"], "ip": ["10025", "10465", "10587", "10993", "10443"]},
 		{"src": ["10.11.0.73"], "dst": ["tag:lakitu"], "ip": ["2525"]},
+
+		// Allow users in "group:example" to access "tag:example", but only from
+		// devices that are running macOS and have enabled Tailscale client auto-updating.
+		// {"src": ["group:example"], "dst": ["tag:example"], "ip": ["*"], "srcPosture":["posture:autoUpdateMac"]},
 	],
+
+	// Define postures that will be applied to all rules without any specific
+	// srcPosture definition.
+	// "defaultSrcPosture": [
+	//      "posture:anyMac",
+	// ],
+
+	"ssh": [
+		{
+			"action": "check",
+			"src":    ["autogroup:member"],
+			"dst":    ["autogroup:self"],
+			"users":  ["autogroup:nonroot", "root"],
+		},
+	],
+
+	"tagOwners": {
+		// mario-kart home lab
+		"tag:mario-kart": ["hey@paco.wtf"],
+
+		// CI/CD on GitHub
+		"tag:ci": ["autogroup:admin"],
+
+		// Lakitu mail proxy
+		"tag:lakitu": ["tag:ci"],
+	},
 
 	// Checked by Tailscale on every plan, so a PR can't quietly break deploys.
 	"tests": [
 		{
 			"src":    "tag:ci",
-			"accept": ["10.11.0.67:22", "10.11.0.69:22", "10.11.0.73:22"],
+			"accept": ["10.11.0.1:8006", "10.11.0.67:22", "10.11.0.69:22", "10.11.0.73:22"],
 		},
 		{
 			"src":    "tag:lakitu",
