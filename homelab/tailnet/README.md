@@ -32,7 +32,7 @@ Two Tailscale federated identities (workload identity federation), so no
 secret is stored anywhere. The provider fetches the GitHub Actions OIDC token
 itself from `TAILSCALE_OAUTH_CLIENT_ID` and `TAILSCALE_AUDIENCE`.
 
-| Used by | Subject | Scopes | Repo secrets |
+| Used by | Subject | Scopes | Secrets |
 | --- | --- | --- | --- |
 | plan (any PR or branch) | `repo:pacorain/mono:*` | `policy_file:read` | `TS_POLICY_READ_CLIENT_ID`, `TS_POLICY_READ_AUDIENCE` |
 | apply | `repo:pacorain/mono:environment:production` | `policy_file` | `TS_POLICY_WRITE_CLIENT_ID`, `TS_POLICY_WRITE_AUDIENCE` |
@@ -50,8 +50,8 @@ roles already cover it.
    OpenID Connect**, issuer GitHub Actions
    (`https://token.actions.githubusercontent.com`), create the two identities
    in the table above. Copy each one's Client ID and Audience.
-2. Add the four values as repository secrets (Settings → Secrets and
-   variables → Actions).
+2. Add the read values as repository secrets and the write values as
+   `production` environment secrets, so only the apply job can see them.
 3. Make sure nobody has edited the policy in the admin console since it was
    copied into `policy.hujson` (Dec 13), or copy those edits in too.
 4. Re-run the PR's plan. It should say `1 to import, 1 to change` (the change
