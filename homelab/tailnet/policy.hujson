@@ -1,0 +1,39 @@
+// Tailnet policy file. Terraform in ./terraform applies it on merge to main.
+// See https://tailscale.com/kb/1395/tailnet-policy-file
+{
+	// PLACEHOLDER until the live policy is pasted in: rebuilt only from what
+	// mono knows, so merging it as is would drop every rule not listed here.
+
+	"tagOwners": {
+		"tag:ci": ["autogroup:admin"],
+		// lakitu, the DigitalOcean mail relay (PRs 24 and 25).
+		"tag:lakitu": ["tag:ci"],
+	},
+
+	"grants": [
+		// Assumed: admins' own devices reach everything.
+		{"src": ["autogroup:admin"], "dst": ["*"], "ip": ["*"]},
+
+		// CI deploys over SSH: luigi, goomba, parakarry.
+		{"src": ["tag:ci"], "dst": ["10.11.0.67", "10.11.0.69", "10.11.0.73"], "ip": ["22"]},
+		// TODO: CI to the Proxmox API (its address is only in 1Password).
+
+		// lakitu: CI deploys, HAProxy to parakarry, parakarry to Postfix.
+		{"src": ["tag:ci"], "dst": ["tag:lakitu"], "ip": ["22"]},
+		{"src": ["tag:lakitu"], "dst": ["10.11.0.73"], "ip": ["10025", "10465", "10587", "10993", "10443"]},
+		{"src": ["10.11.0.73"], "dst": ["tag:lakitu"], "ip": ["2525"]},
+	],
+
+	// Checked by Tailscale on every plan, so a PR can't quietly break deploys.
+	"tests": [
+		{
+			"src":    "tag:ci",
+			"accept": ["10.11.0.67:22", "10.11.0.69:22", "10.11.0.73:22"],
+		},
+		{
+			"src":    "tag:lakitu",
+			"accept": ["10.11.0.73:10025"],
+			"deny":   ["10.11.0.73:22"],
+		},
+	],
+}
