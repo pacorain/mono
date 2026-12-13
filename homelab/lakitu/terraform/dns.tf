@@ -1,5 +1,5 @@
 # mx.rwhq.net takes mail in (Reserved IP). out.rwhq.net is the sending name:
-# the droplet's own IP, whose PTR is out.rwhq.net. No MX record yet.
+# the droplet's own IP, whose PTR is out.rwhq.net. MX and SPF: mail_dns.tf.
 
 data "aws_route53_zone" "rwhq" {
   name = "rwhq.net"
