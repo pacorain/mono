@@ -40,6 +40,9 @@ Plans can't have comments, so the notes live here.
    reset while 192.168 hosts worked. Allowed addresses are never banned, and
    adding one lifts an existing ban once Stalwart restarts (every deploy
    does). The trade-off: Stalwart doesn't ban anything that comes through NPM.
+5. **AllowedIp** `100.64.0.0/10`, Tailscale addresses, for devices that reach
+   parakarry from their own tailnet address. Austin's iPad was banned this way
+   on Dec 13.
 
 No listeners are in the plan, so Stalwart creates its defaults on first
 start, all on every interface: SMTP 25, submissions 465, IMAPS 993, POP3S
