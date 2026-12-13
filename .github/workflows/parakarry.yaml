@@ -330,8 +330,9 @@ jobs:
               exit 1
             fi
             count=$((count + 1))
+            # Same catch-all as rwhq.net in the plan: unknown addresses go to Austin.
             jq -cn --arg name "$d" --arg id "extra$count" \
-              '{"@type":"upsert",object:"Domain",matchOn:["name"],value:{($id):{name:$name}}}' >> "$plan"
+              '{"@type":"upsert",object:"Domain",matchOn:["name"],value:{($id):{name:$name,catchAllAddress:"austin@rwhq.net"}}}' >> "$plan"
           done < <(printf '%s\n' "$extra" | tr ',' '\n')
           echo "Extra domains from 1Password: $count"
           status=0

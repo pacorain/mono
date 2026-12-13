@@ -13,7 +13,7 @@ proposes Sieve rules as PRs, and finally MX records and outbound delivery.
 ## Layout
 
 ```
-terraform/   The Debian 13 LXC (10.11.0.73), its root password, the Stalwart admin password
+terraform/   The Debian 13 LXC (10.11.0.73), its root password, the Stalwart account password
 deploy/      systemd unit, env file, provision script
 stalwart/    config.json (where the data lives) and plan.ndjson.tpl (everything else), see stalwart/README.md
 sieve/       Mail rules, one day deployed per mailbox; see sieve/README.md
@@ -42,7 +42,8 @@ Nothing secret is in this repo. In the vault Terraform already writes to
 | Item | Made by | Used for |
 | --- | --- | --- |
 | `parakarry-root-password` | Terraform | root on the container |
-| `parakarry-admin-password` | Terraform | `admin@rwhq.net` in Stalwart |
+| `parakarry-austin-password` | Terraform | Login for `austin@rwhq.net` (mailbox and admin), fills in on mail.rwhq.net |
+| `parakarry-admin-password` | Terraform | Nothing now; the old `admin@rwhq.net` login. Safe to remove once `austin@rwhq.net` signs in |
 | `parakarry-ssh-host-key` | First deploy | parakarry's SSH host key, trusted on first sight |
 | `parakarry-domains` (optional) | You | Extra mail domains, one per line in the note; see `stalwart/README.md` |
 
@@ -65,7 +66,7 @@ Nothing secret is in this repo. In the vault Terraform already writes to
 
 ### 2. Merge
 
-CI creates the container, the admin password and the public
+CI creates the container, the account password and the public
 `mail.rwhq.net` record (home IP, from the `home-public-ip` item), then deploys
 Stalwart right away. The luigi workflow adds `parakarry.lab.rwhq.net` →
 `10.11.0.73` and `mail.rwhq.net` → `10.11.0.66` (NPM) to home DNS.
@@ -90,7 +91,7 @@ Open `https://mail.rwhq.net/admin` once Nginx Proxy Manager has a proxy
 host for it (`mail.rwhq.net` → `http://10.11.0.73:8080`, websockets on, with a
 Let's Encrypt certificate). Opening the web admin by IP gave "Unknown client
 id"; reaching it by the server's own name should avoid that. Sign in as
-`admin@rwhq.net` with the `parakarry-admin-password` item. Stalwart's own
+`austin@rwhq.net` with the `parakarry-austin-password` item. Stalwart's own
 HTTPS on 443 and IMAPS on 993 (at `parakarry.lab.rwhq.net`) work too, but with
 whatever certificate Stalwart makes up until certificates are set up, so
 expect a warning.

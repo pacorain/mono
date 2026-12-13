@@ -22,14 +22,28 @@ resource "onepassword_item" "root_password" {
   }
 }
 
-# Password for Stalwart's admin account (admin@<domain>, see
-# ../stalwart/plan.ndjson.tpl). The deploy job writes it into the plan, so
-# this item is the source of truth: change it here (or regenerate it in
-# 1Password) and redeploy to rotate it.
+# The old admin@rwhq.net login, unused by the plan now. Delete once
+# austin@rwhq.net signs in with parakarry-austin-password.
 resource "onepassword_item" "admin_password" {
   vault    = local.secrets_vault
   title    = "parakarry-admin-password"
   category = "password"
+  tags     = ["terraform"]
+  password_recipe {
+    digits  = true
+    symbols = false
+    length  = 32
+  }
+}
+
+# Austin's mailbox and admin login. The deploy sets Stalwart's password from
+# this item, so regenerate it here or in 1Password and redeploy to rotate it.
+resource "onepassword_item" "austin_password" {
+  vault    = local.secrets_vault
+  title    = "parakarry-austin-password"
+  category = "login"
+  username = "austin@rwhq.net"
+  url      = "https://mail.rwhq.net"
   tags     = ["terraform"]
   password_recipe {
     digits  = true
