@@ -1,0 +1,66 @@
+name: Terraform setup
+description: AWS role, Terraform, 1Password CLI, tailnet and terraform init, as every Terraform job in mono does them.
+
+inputs:
+  working-directory:
+    description: Terraform root to init, relative to the repo.
+    required: true
+  role-to-assume:
+    description: AWS role for the state bucket and AWS resources (vars.PLAN_ROLE_ARN or vars.APPLY_ROLE_ARN).
+    required: true
+  state-bucket:
+    description: S3 state bucket (secrets.TERRAFORM_STATE_BUCKET).
+    required: true
+  state-key:
+    description: State key, for roots whose backend block doesn't set one (terraform/lab).
+    default: ""
+  terraform-wrapper:
+    description: Keep setup-terraform's wrapper, which adds lines to stdout.
+    default: "true"
+  onepassword:
+    description: Install the 1Password CLI.
+    default: "true"
+  tailnet:
+    description: Join the tailnet as tag:ci.
+    default: "true"
+  ts-oauth-client-id:
+    description: secrets.TS_OAUTH_CLIENT_ID, when tailnet is true.
+    default: ""
+  ts-audience:
+    description: secrets.TS_AUDIENCE, when tailnet is true.
+    default: ""
+  ts-ping:
+    description: vars.TAILNET_PING, when tailnet is true.
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Setup AWS Credentials
+      uses: aws-actions/configure-aws-credentials@v4
+      with:
+        aws-region: us-east-1
+        role-to-assume: ${{ inputs.role-to-assume }}
+    - name: Install Terraform
+      uses: hashicorp/setup-terraform@v4
+      with:
+        terraform_version: 1.15
+        terraform_wrapper: ${{ inputs.terraform-wrapper }}
+    - name: Setup 1Password CLI
+      if: inputs.onepassword == 'true'
+      uses: 1Password/install-cli-action@v4
+    - name: Connect to Tailnet
+      if: inputs.tailnet == 'true'
+      uses: tailscale/github-action@v4
+      with:
+        oauth-client-id: ${{ inputs.ts-oauth-client-id }}
+        audience: ${{ inputs.ts-audience }}
+        tags: tag:ci
+        ping: ${{ inputs.ts-ping }}
+    - name: Initialize Terraform
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        TF_CLI_ARGS_init: >-
+          -backend-config=bucket=${{ inputs.state-bucket }}${{ inputs.state-key != '' && format(' -backend-config=key={0} -backend-config=region=us-east-1', inputs.state-key) || '' }}
+      run: terraform init

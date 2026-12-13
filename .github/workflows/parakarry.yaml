@@ -47,28 +47,15 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-      - name: Setup AWS Credentials
-        uses: aws-actions/configure-aws-credentials@v4
+      - name: Terraform setup
+        uses: ./.github/actions/terraform-setup
         with:
-          aws-region: us-east-1
+          working-directory: homelab/parakarry/terraform
           role-to-assume: ${{ vars.PLAN_ROLE_ARN }}
-      - name: Install Terraform
-        uses: hashicorp/setup-terraform@v4
-        with:
-          terraform_version: 1.15
-      - name: Setup 1Password CLI
-        uses: 1Password/install-cli-action@v4
-      - name: Connect to Tailnet
-        uses: tailscale/github-action@v4
-        with:
-          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
-          audience: ${{ secrets.TS_AUDIENCE }}
-          tags: tag:ci
-          ping: ${{ vars.TAILNET_PING }}
-      - name: Initialize Terraform
-        env:
-          TF_CLI_ARGS_init: -backend-config=bucket=${{ secrets.TERRAFORM_STATE_BUCKET }}
-        run: terraform init
+          state-bucket: ${{ secrets.TERRAFORM_STATE_BUCKET }}
+          ts-oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          ts-audience: ${{ secrets.TS_AUDIENCE }}
+          ts-ping: ${{ vars.TAILNET_PING }}
       - name: Check Terraform format
         run: terraform fmt -check
       - name: Run Terraform Plan
@@ -90,49 +77,11 @@ jobs:
         continue-on-error: true
       - name: Comment Plan on PR
         if: github.event_name == 'pull_request'
-        uses: actions/github-script@v7
-        env:
-          PLAN_OUTCOME: ${{ steps.plan.outcome }}
+        uses: ./.github/actions/terraform-plan-comment
         with:
-          script: |
-            const fs = require('fs');
-            const max = 65000;
-            let plan = fs.readFileSync('homelab/parakarry/terraform/plan.txt', 'utf8');
-            if (plan.length > max) {
-              plan = plan.slice(-max);
-            }
-            const body = [
-              '### Terraform Plan — `homelab/parakarry/terraform` (`' + process.env.PLAN_OUTCOME + '`)',
-              '<details><summary>Show plan</summary>',
-              '',
-              '```terraform',
-              plan,
-              '```',
-              '</details>',
-            ].join('\n');
-            const marker = '<!-- tf-plan:parakarry -->';
-            const { data: comments } = await github.rest.issues.listComments({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              issue_number: context.issue.number,
-            });
-            const existing = comments.find(c => c.body.includes(marker));
-            const payload = body + '\n' + marker;
-            if (existing) {
-              await github.rest.issues.updateComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                comment_id: existing.id,
-                body: payload,
-              });
-            } else {
-              await github.rest.issues.createComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                issue_number: context.issue.number,
-                body: payload,
-              });
-            }
+          working-directory: homelab/parakarry/terraform
+          name: parakarry
+          outcome: ${{ steps.plan.outcome }}
       - name: Fail if Plan Errored
         if: steps.plan.outcome == 'failure'
         run: exit 1
@@ -163,28 +112,15 @@ jobs:
         with:
           name: tfplan
           path: homelab/parakarry/terraform
-      - name: Setup AWS Credentials
-        uses: aws-actions/configure-aws-credentials@v4
+      - name: Terraform setup
+        uses: ./.github/actions/terraform-setup
         with:
-          aws-region: us-east-1
+          working-directory: homelab/parakarry/terraform
           role-to-assume: ${{ vars.APPLY_ROLE_ARN }}
-      - name: Install Terraform
-        uses: hashicorp/setup-terraform@v4
-        with:
-          terraform_version: 1.15
-      - name: Setup 1Password CLI
-        uses: 1Password/install-cli-action@v4
-      - name: Connect to Tailnet
-        uses: tailscale/github-action@v4
-        with:
-          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
-          audience: ${{ secrets.TS_AUDIENCE }}
-          tags: tag:ci
-          ping: ${{ vars.TAILNET_PING }}
-      - name: Initialize Terraform
-        env:
-          TF_CLI_ARGS_init: -backend-config=bucket=${{ secrets.TERRAFORM_STATE_BUCKET }}
-        run: terraform init
+          state-bucket: ${{ secrets.TERRAFORM_STATE_BUCKET }}
+          ts-oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          ts-audience: ${{ secrets.TS_AUDIENCE }}
+          ts-ping: ${{ vars.TAILNET_PING }}
       - name: Run Terraform Apply
         env:
           OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
