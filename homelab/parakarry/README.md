@@ -46,6 +46,8 @@ Nothing secret is in this repo. In the vault Terraform already writes to
 | `parakarry-admin-password` | Terraform | Nothing now; the old `admin@rwhq.net` login. Safe to remove once `austin@rwhq.net` signs in |
 | `parakarry-ssh-host-key` | First deploy | parakarry's SSH host key, trusted on first sight |
 | `parakarry-domains` (optional) | You | Extra mail domains, one per line in the note; see `stalwart/README.md` |
+| `parakarry-route53` | You | Access key for the `parakarry-stalwart-dns` IAM user (username = key ID, credential = secret): Stalwart's certificate and DKIM records |
+| `lakitu-tailnet-ip` | Lakitu's deploy | Where Stalwart hands outgoing mail (Postfix on lakitu, port 2525) |
 
 ## Steps to set it up
 
@@ -95,6 +97,34 @@ id"; reaching it by the server's own name should avoid that. Sign in as
 HTTPS on 443 and IMAPS on 993 (at `parakarry.lab.rwhq.net`) work too, but with
 whatever certificate Stalwart makes up until certificates are set up, so
 expect a warning.
+
+## Mail through lakitu
+
+Lakitu (`homelab/lakitu`) is the public face: it passes mail ports to
+Stalwart with the PROXY protocol and sends Stalwart's outgoing mail. The
+Stalwart side is in `stalwart/README.md`. On parakarry, a small
+`tailnet-route` unit sends tailnet addresses through Pyrogeddon
+(`10.11.1.11`), so Stalwart can reach lakitu.
+
+The deploy fails until both 1Password items exist, so set up in this order:
+
+1. Apply `terraform/bootstrap` by hand (it adds the `parakarry-stalwart-dns`
+   IAM user), then make its access key and save it:
+
+   ```sh
+   read -r id secret < <(aws iam create-access-key --user-name parakarry-stalwart-dns \
+     --query 'AccessKey.[AccessKeyId,SecretAccessKey]' --output text)
+   op item create --category "API Credential" --vault Homelab \
+     --title parakarry-route53 "username=$id" "credential=$secret"
+   ```
+
+2. Merge and deploy lakitu, which writes `lakitu-tailnet-ip`.
+3. Merge this. Stalwart asks Let's Encrypt for its certificate and publishes
+   DKIM keys within a few minutes of the deploy.
+
+Nothing points at lakitu yet: MX, SPF and DMARC records come later, so no
+mail from the internet arrives this way until then. Outgoing mail does go
+through lakitu as soon as this deploys.
 
 ## If something goes wrong
 

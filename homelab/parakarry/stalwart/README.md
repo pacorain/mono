@@ -14,14 +14,19 @@ Plans can't have comments, so the notes live here.
 
 ## What the plan sets up
 
-1. **Domain** `rwhq.net`, the primary domain, with `austin@rwhq.net` as its
+1. **DnsServer** for the rwhq.net zone in Route53, with the access key of
+   the `parakarry-stalwart-dns` IAM user (`terraform/bootstrap`). That user
+   may only write TXT records at `_acme-challenge.*` and `*._domainkey.*`.
+2. **AcmeProvider** for Let's Encrypt, using DNS-01 through that server.
+3. **Domain** `rwhq.net`, the primary domain, with `austin@rwhq.net` as its
    catch-all: mail to any address on the domain that doesn't exist goes to
-   Austin's mailbox. Upserted by name, so re-running it changes nothing. Certificates and DNS records stay manual (Stalwart's defaults),
-   so nothing is published anywhere. DKIM management is Stalwart's default
-   (automatic); it only matters once mail goes out.
-2. **SystemSettings**: the server calls itself `mail.rwhq.net` and
+   Austin's mailbox. Upserted by name, so re-running it changes nothing.
+   Stalwart gets one certificate for `rwhq.net`, `*.rwhq.net` and
+   `parakarry.lab.rwhq.net`, and publishes and rotates its own DKIM keys.
+   It publishes only DKIM records; Terraform owns MX, SPF and DMARC.
+4. **SystemSettings**: the server calls itself `mail.rwhq.net` and
    uses the domain above by default.
-3. **Account** `austin@rwhq.net`, Austin's mailbox, with the Admin role,
+5. **Account** `austin@rwhq.net`, Austin's mailbox, with the Admin role,
    so the same login reads mail and runs the server. Its password comes from
    the `parakarry-austin-password` 1Password item (Terraform makes it).
    Every deploy sets the password to that item's value again, so 1Password
@@ -30,27 +35,42 @@ Plans can't have comments, so the notes live here.
    back in if this login is ever lost. (The first deploys made
    `admin@rwhq.net`; Austin renamed it to `austin` in the web admin on
    Dec 13, which is the account this entry now matches by name.)
-4. **AllowedIp** `10.11.0.0/22` (home lab LAN), `192.168.4.0/22` (home
+6. **AllowedIp** `10.11.0.0/22` (home lab LAN), `192.168.4.0/22` (home
    network) and `100.64.0.0/10` (tailnet). Stalwart's auto-ban blocks an
    address for good once it counts too many failed sign-ins or "scanning"
    requests from it; these ranges are never banned. Adding one lifts an
    existing ban once Stalwart restarts (every deploy does). Bans hit
    cheep-cheep and rainbow-road on Dec 7 and Austin's iPad on Dec 13.
-5. **Http**: Stalwart takes the client address from `X-Forwarded-For`, so
+7. **Http**: Stalwart takes the client address from `X-Forwarded-For`, so
    behind Nginx Proxy Manager it sees each visitor's real address (and bans
    outside visitors one by one, not NPM). The admin pages (`/admin`) answer
    404 unless that address is in one of the ranges above. Mail, webmail,
    `/account` and sign-in stay open to everyone. Requests from loopback and
    recovery mode skip the rule, so recovery mode is the way back in.
+8. **Listeners** for mail coming through lakitu (`homelab/lakitu`). Lakitu
+   reaches parakarry through Pyrogeddon, the tailnet's subnet router, so
+   those connections come from `10.11.1.11`. On the listeners below, a
+   connection from that address must start with a PROXY header, which
+   carries the real client's address.
+   - `smtp` (25), the default listener: lakitu forwards the public port 25
+     here. Stalwart's spam, SPF and DMARC checks key on port 25, so mail from
+     the internet has to arrive on 25 itself.
+   - `relay-submissions` (10465), `relay-submission` (10587, STARTTLS) and
+     `relay-imaps` (10993): mail apps from the internet. Tailnet devices use
+     the plain 465 and 993, since they also come through Pyrogeddon without
+     a PROXY header.
+   - No relay listener for HTTPS yet: with `X-Forwarded-For` on, anyone
+     reaching it straight could fake their address. It comes with the move of
+     `mail.rwhq.net` off Nginx Proxy Manager, when the client address goes
+     back to the connection's own.
+9. **Outbound**: every message for a domain that isn't local goes to
+   Postfix on lakitu (port 2525), which sends it as `out.rwhq.net`. Its
+   tailnet address comes from the `lakitu-tailnet-ip` item, which lakitu's
+   deploy writes. If lakitu is rebuilt, run the Parakarry workflow again.
 
-No listeners are in the plan, so Stalwart creates its defaults on first
-start, all on every interface: SMTP 25, submissions 465, IMAPS 993, POP3S
-995, ManageSieve 4190, HTTPS 443 and plain HTTP 8080 (web admin and JMAP).
-That's fine while only the web admin faces out: `mail.rwhq.net` points at the
-home IP, but the router forwards only 443, to Nginx Proxy Manager, so SMTP and
-IMAP aren't reachable from outside. Before it faces the internet, the plan
-should pin listeners down (`NetworkListener`, ideally with `reconcile` so
-removed ones go away) and get real certificates.
+Stalwart's other default listeners stay as they were, on every interface:
+submissions 465, IMAPS 993, POP3S 995, ManageSieve 4190, HTTPS 443 and plain
+HTTP 8080 (web admin and JMAP).
 
 ## Adding another domain
 
