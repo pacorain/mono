@@ -56,10 +56,9 @@ Nothing secret is in this repo. In the vault Terraform already writes to
 - parakarry runs on `peach-beach`. That node needs the Debian 13 template
   goomba uses (`local` storage is per node), so on peach-beach run
   `pveam update && pveam download local debian-13-standard_13.1-2_amd64.tar.zst`.
-- CI's apply role may only change `mail.rwhq.net` once `terraform/bootstrap`
-  is applied with the `mail.<domain>` entry in `github_oidc.tf`. Bootstrap
-  keeps its state locally, so apply it by hand from `terraform/bootstrap`
-  before merging a change that touches `terraform/dns.tf`.
+- CI's apply role may change any record in the rwhq.net zone (see
+  `terraform/bootstrap/github_oidc.tf`). Bootstrap keeps its state locally,
+  so apply it by hand from `terraform/bootstrap` after changing it.
 - peach-beach needs a `local-lvm` storage (the container's disk) and the
   `vmbr0` bridge, and CI's Proxmox token needs the same rights there as on
   rainbow-road.
