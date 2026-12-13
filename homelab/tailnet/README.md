@@ -12,12 +12,20 @@ provider's `tailscale_acl` resource, which owns the **whole** policy file:
 1. On a PR, `terraform plan` sends the policy to Tailscale to validate it,
    including the `tests` section, so a broken policy or a failing test fails
    the check.
-2. On push to `main`, the saved plan is applied (gated by the `production`
+2. The plan's view of the live policy is compared with the repo's file
+   (`policy_diff.py`). A PR gets a comment with the diff, one line per rule,
+   which also shows anything changed in the admin console since the last apply.
+3. If the change removes or changes anything in the live policy (a rule,
+   grant, tag owner, auto-approver, SSH rule, test), the check fails until the
+   PR has the `tailnet-allow-removals` label. On push to `main`, the merged
+   PR's label is checked again, so an unlabeled removal never reaches apply.
+4. On push to `main`, the saved plan is applied (gated by the `production`
    environment).
 
 The policy is marked sensitive in Terraform, so plans show
-`acl = (sensitive value)` instead of the text. This repo is public, so its
-Actions logs and PR comments are too; review policy changes in the PR diff.
+`acl = (sensitive value)` instead of the text; the diff comment is where to
+read it. This repo is public, so that comment is too: anything added in the
+admin console shows up there before a PR removes it.
 
 Edits made in the admin console aren't kept: the next apply overwrites them,
 and the next plan shows a change you didn't make in the PR.
