@@ -7,9 +7,14 @@ and web traffic for rwhq.net and passes it to parakarry over the tailnet.
 - **Droplet's own IP** (`out.rwhq.net`): sends mail. DigitalOcean only gives this
   IP reverse DNS, taken from the droplet's name, so the droplet is named
   `out.rwhq.net`.
+- **HAProxy** passes ports 25, 465, 587, 993 and 443 to parakarry's relay
+  listeners (10025, 10465, 10587, 10993, 10443) with PROXY protocol v2, so
+  Stalwart sees the real client IP. TLS ends at Stalwart.
+- **Postfix** listens on 2525 for parakarry only and sends mail out as
+  `out.rwhq.net`. Port 2525 is closed on the public side.
 
-This first step only makes the droplet, its IPs, the firewall and the two DNS
-names. HAProxy and Postfix come next, and no MX record moves until the end.
+Config lives in `deploy/`; CI checks it on every PR and deploys it over the
+tailnet after apply. No MX record moves until the end.
 The name lakitu is a placeholder and easy to change.
 
 Cost: about $6 a month for the droplet. The Reserved IP is free while assigned.
