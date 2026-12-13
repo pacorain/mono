@@ -37,3 +37,18 @@ resource "onepassword_item" "admin_password" {
     length  = 32
   }
 }
+
+# Password for Austin's mailbox (austin@<domain>, see
+# ../stalwart/plan.ndjson.tpl). Same arrangement as the admin password: the
+# deploy writes it into the plan, so this item is the source of truth.
+resource "onepassword_item" "austin_password" {
+  vault    = local.secrets_vault
+  title    = "parakarry-austin-password"
+  category = "password"
+  tags     = ["terraform"]
+  password_recipe {
+    digits  = true
+    symbols = false
+    length  = 32
+  }
+}

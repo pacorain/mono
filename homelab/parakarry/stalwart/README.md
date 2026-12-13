@@ -14,8 +14,9 @@ Plans can't have comments, so the notes live here.
 
 ## What the plan sets up
 
-1. **Domain** `rwhq.net`, the primary domain. Upserted by name, so
-   re-running it changes nothing. Certificates and DNS records stay manual (Stalwart's defaults),
+1. **Domain** `rwhq.net`, the primary domain, with `austin@rwhq.net` as its
+   catch-all: mail to any address on the domain that doesn't exist goes to
+   Austin's mailbox. Upserted by name, so re-running it changes nothing. Certificates and DNS records stay manual (Stalwart's defaults),
    so nothing is published anywhere. DKIM management is Stalwart's default
    (automatic); it only matters once mail goes out.
 2. **SystemSettings**: the server calls itself `mail.rwhq.net` and
@@ -24,7 +25,10 @@ Plans can't have comments, so the notes live here.
    comes from the `parakarry-admin-password` 1Password item (Terraform makes
    it). Every deploy sets the password to that item's value again, so
    1Password is the source of truth.
-4. **AllowedIp** `10.11.0.0/22`, the home lab LAN. Stalwart's auto-ban
+4. **Account** `austin@rwhq.net`, Austin's mailbox, with the ordinary User
+   role. Its password comes from the `parakarry-austin-password` item, the
+   same way as the admin's.
+5. **AllowedIp** `10.11.0.0/22`, the home lab LAN. Stalwart's auto-ban
    closes every connection from an address once it counts too many failed
    sign-ins or "scanning" requests from it, and bans don't expire. Nginx
    Proxy Manager (10.11.0.66) forwards every web visitor to `mail.rwhq.net`,
@@ -54,7 +58,8 @@ their names stay out of mono:
 - In the note, one domain per line, e.g. `example.org`. Commas work too.
 
 On every deploy the Apply plan step reads the note, masks each name in the
-logs, and adds one `Domain` upsert per name to the plan. If the item is
+logs, and adds one `Domain` upsert per name to the plan, each with
+`austin@rwhq.net` as its catch-all like `rwhq.net`. If the item is
 missing or empty, it adds nothing. An entry that isn't a domain name fails
 the deploy before anything is applied.
 
