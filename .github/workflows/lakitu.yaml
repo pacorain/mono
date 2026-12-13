@@ -10,6 +10,29 @@ on:
   workflow_dispatch:
 
 jobs:
+  check:
+    name: check relay config
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: homelab/lakitu/deploy
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Install HAProxy and Postfix
+        run: |
+          echo "postfix postfix/main_mailer_type select No configuration" | sudo debconf-set-selections
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q haproxy postfix
+      - name: Check HAProxy config
+        run: haproxy -c -f haproxy.cfg
+      - name: Check Postfix config
+        run: |
+          dir=$(mktemp -d)
+          cp main.cf master.cf "$dir"
+          postconf -c "$dir" -n > /dev/null
+          postconf -c "$dir" -M > /dev/null
+          sudo postfix -c "$dir" check
+
   plan:
     name: terraform plan
     runs-on: ubuntu-latest
@@ -100,3 +123,104 @@ jobs:
           op run --env-file .env.tpl -- \
             terraform apply \
             lakitu.tfplan
+
+  deploy:
+    name: Deploy HAProxy and Postfix
+    needs: [check, apply]
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Setup 1Password CLI
+        uses: 1Password/install-cli-action@v4
+      - name: Load deploy key
+        # Private half of the services SSH key that Terraform puts on lakitu.
+        env:
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+        run: |
+          install -m 700 -d ~/.ssh
+          ( umask 077
+            op read "op://yu7fihprz6dmby76gpkpsh7rdy/32vl6nu353ofade3fr3d7cre5e/private key?ssh-format=openssh" > ~/.ssh/lakitu )
+      - name: Connect to Tailnet
+        uses: tailscale/github-action@v4
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          audience: ${{ secrets.TS_AUDIENCE }}
+          tags: tag:ci
+          ping: ${{ vars.TAILNET_PING }}
+      - name: Trust lakitu's host key
+        # Trust on first use, saved in 1Password. Delete lakitu-ssh-host-key
+        # after rebuilding the droplet so the next deploy scans again.
+        env:
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          ITEM: op://adcbsm44sq5jkjf5hh7jmhdtg4/lakitu-ssh-host-key/notesPlain
+        run: |
+          ip=""
+          # A new droplet takes a minute or two to join the tailnet.
+          for _ in $(seq 1 30); do
+            ip=$(tailscale ip -4 lakitu 2>/dev/null || true)
+            [ -n "$ip" ] && break
+            sleep 10
+          done
+          if [ -z "$ip" ]; then
+            echo "::error::lakitu isn't on the tailnet"
+            exit 1
+          fi
+          if known=$(op read "$ITEM" 2>/dev/null) && [ -n "$known" ]; then
+            echo "Using the host key saved in 1Password."
+          else
+            for _ in $(seq 1 30); do
+              known=$(ssh-keyscan -T 5 -t ed25519 "$ip" 2>/dev/null | grep -v '^#' || true)
+              [ -n "$known" ] && break
+              sleep 5
+            done
+            if [ -z "$known" ]; then
+              echo "::error::lakitu ($ip) didn't answer on port 22"
+              exit 1
+            fi
+            op item create --category "Secure Note" --vault adcbsm44sq5jkjf5hh7jmhdtg4 \
+              --title lakitu-ssh-host-key --tags terraform,ssh "notesPlain=$known" \
+              < /dev/null > /dev/null # op reads a piped stdin as an item template
+            echo "First sight of lakitu: trusted and saved its host key."
+          fi
+          printf '%s\n' "$known" | sed "s/^[^ ]*/lakitu,$ip/" > ~/.ssh/known_hosts
+          ssh-keygen -lf ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<EOF
+          Host lakitu
+            HostName $ip
+            User root
+            IdentityFile ~/.ssh/lakitu
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+          EOF
+      - name: Provision
+        run: ssh lakitu 'sh -s' < homelab/lakitu/deploy/provision.sh
+      - name: Copy config and reload
+        working-directory: homelab/lakitu/deploy
+        run: |
+          ssh lakitu 'install -m 0644 /dev/stdin /etc/haproxy/haproxy.cfg.new' < haproxy.cfg
+          ssh lakitu 'install -m 0644 /dev/stdin /etc/postfix/main.cf' < main.cf
+          ssh lakitu 'install -m 0644 /dev/stdin /etc/postfix/master.cf' < master.cf
+          ssh lakitu '
+            set -e
+            haproxy -c -f /etc/haproxy/haproxy.cfg.new
+            mv /etc/haproxy/haproxy.cfg.new /etc/haproxy/haproxy.cfg
+            postfix check
+            systemctl enable --quiet haproxy postfix
+            systemctl reload-or-restart haproxy
+            systemctl restart postfix'
+      - name: Check it's up
+        run: |
+          ssh lakitu '
+            for port in 25 465 587 993 443 2525; do
+              timeout 2 bash -c "</dev/tcp/127.0.0.1/$port" 2>/dev/null || {
+                echo "nothing listening on $port"
+                journalctl -u haproxy -u postfix -n 50 --no-pager
+                exit 1
+              }
+            done
+            echo "lakitu is up: HAProxy on 25/465/587/993/443, Postfix on 2525"'
