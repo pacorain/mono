@@ -160,8 +160,8 @@ data "aws_iam_policy_document" "apply_permissions" {
     resources = [data.aws_route53_zone.main.arn]
   }
 
-  # Applies may only change records under lab.<domain>, plus mail.<domain>
-  # (parakarry's public name), in that zone.
+  # Applies may only change records under lab.<domain>, plus the mail names:
+  # mail.<domain> (parakarry), mx.<domain> and out.<domain> (lakitu).
   statement {
     sid       = "Route53LabRecords"
     effect    = "Allow"
@@ -175,6 +175,8 @@ data "aws_iam_policy_document" "apply_permissions" {
         "lab.${var.domain_name}",
         "*.lab.${var.domain_name}",
         "mail.${var.domain_name}",
+        "mx.${var.domain_name}",
+        "out.${var.domain_name}",
       ]
     }
   }

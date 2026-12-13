@@ -1,0 +1,10 @@
+#cloud-config
+# First boot only: join the tailnet. Everything else is deployed over it.
+hostname: lakitu
+preserve_hostname: false
+package_update: true
+packages:
+  - curl
+runcmd:
+  - curl -fsSL https://tailscale.com/install.sh | sh
+  - tailscale up --auth-key='${tailscale_authkey}' --hostname=lakitu --advertise-tags=tag:lakitu
