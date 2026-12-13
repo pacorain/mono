@@ -23,12 +23,17 @@ resource "digitalocean_droplet" "lakitu" {
   tags       = ["lakitu", "terraform"]
 
   user_data = templatefile("${path.module}/cloud-init.yaml", {
-    tailscale_authkey = data.onepassword_item.tailscale_authkey.password
+    tailscale_authkey = local.tailscale_authkey
   })
 
   # The auth key is single use; changing it shouldn't rebuild the droplet.
   lifecycle {
     ignore_changes = [user_data, ssh_keys]
+
+    precondition {
+      condition     = local.tailscale_authkey != ""
+      error_message = "lakitu-tailscale-authkey has no password or credential field with the key in it."
+    }
   }
 }
 

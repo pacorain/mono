@@ -12,4 +12,9 @@ data "onepassword_item" "tailscale_authkey" {
 
 locals {
   secrets_vault = "adcbsm44sq5jkjf5hh7jmhdtg4"
+  # The key may sit in a Password item's password or an API Credential's credential.
+  tailscale_authkey = try(compact([
+    data.onepassword_item.tailscale_authkey.password,
+    data.onepassword_item.tailscale_authkey.credential,
+  ])[0], "")
 }
