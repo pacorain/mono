@@ -30,16 +30,18 @@ Plans can't have comments, so the notes live here.
    back in if this login is ever lost. (The first deploys made
    `admin@rwhq.net`; Austin renamed it to `austin` in the web admin on
    Dec 13, which is the account this entry now matches by name.)
-4. **AllowedIp** `10.11.0.0/22`, the home lab LAN. Stalwart's auto-ban
-   closes every connection from an address once it counts too many failed
-   sign-ins or "scanning" requests from it, and bans don't expire. Nginx
-   Proxy Manager (10.11.0.66) forwards every web visitor to `mail.rwhq.net`,
-   and tailnet traffic usually arrives from the subnet router's LAN address
-   (Tailscale's default source NAT), so one bad visitor or enough failed
-   sign-ins would ban those for everyone. That happened on Dec 7: connections from cheep-cheep and rainbow-road were
-   reset while 192.168 hosts worked. Allowed addresses are never banned, and
-   adding one lifts an existing ban once Stalwart restarts (every deploy
-   does). The trade-off: Stalwart doesn't ban anything that comes through NPM.
+4. **AllowedIp** `10.11.0.0/22` (home lab LAN), `192.168.4.0/22` (home
+   network) and `100.64.0.0/10` (tailnet). Stalwart's auto-ban blocks an
+   address for good once it counts too many failed sign-ins or "scanning"
+   requests from it; these ranges are never banned. Adding one lifts an
+   existing ban once Stalwart restarts (every deploy does). Bans hit
+   cheep-cheep and rainbow-road on Dec 7 and Austin's iPad on Dec 13.
+5. **Http**: Stalwart takes the client address from `X-Forwarded-For`, so
+   behind Nginx Proxy Manager it sees each visitor's real address (and bans
+   outside visitors one by one, not NPM). The admin pages (`/admin`) answer
+   404 unless that address is in one of the ranges above. Mail, webmail,
+   `/account` and sign-in stay open to everyone. Requests from loopback and
+   recovery mode skip the rule, so recovery mode is the way back in.
 
 No listeners are in the plan, so Stalwart creates its defaults on first
 start, all on every interface: SMTP 25, submissions 465, IMAPS 993, POP3S

@@ -2,3 +2,6 @@
 {"@type":"update","object":"SystemSettings","value":{"defaultHostname":"mail.rwhq.net","defaultDomainId":"#dom"}}
 {"@type":"upsert","object":"Account","matchOn":["name"],"value":{"austin":{"@type":"User","name":"austin","domainId":"#dom","description":"Austin Rainwater","roles":{"@type":"Admin"},"credentials":{"0":{"@type":"Password","secret":"{{ op://adcbsm44sq5jkjf5hh7jmhdtg4/parakarry-austin-password/password }}"}}}}}
 {"@type":"upsert","object":"AllowedIp","matchOn":["address"],"value":{"lan":{"address":"10.11.0.0/22","reason":"Home lab LAN: Nginx Proxy Manager, the Proxmox nodes and tailnet traffic through the subnet router"}}}
+{"@type":"upsert","object":"AllowedIp","matchOn":["address"],"value":{"tailnet":{"address":"100.64.0.0/10","reason":"Tailnet devices that reach Stalwart from their own Tailscale address"}}}
+{"@type":"upsert","object":"AllowedIp","matchOn":["address"],"value":{"home":{"address":"192.168.4.0/22","reason":"Home network"}}}
+{"@type":"update","object":"Http","value":{"clientIpSource":"xForwardedFor","allowedEndpoints":{"match":{"0":{"if":"starts_with(path, '/admin') && !(is_ip_in_cidr(remote_ip, '10.11.0.0/22') || is_ip_in_cidr(remote_ip, '192.168.4.0/22') || is_ip_in_cidr(remote_ip, '100.64.0.0/10'))","then":"404"}},"else":"200"}}}
