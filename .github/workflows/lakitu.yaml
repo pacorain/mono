@@ -187,6 +187,13 @@ jobs:
               < /dev/null > /dev/null # op reads a piped stdin as an item template
             echo "First sight of lakitu: trusted and saved its host key."
           fi
+          # Stalwart on parakarry reads this to hand lakitu its outgoing mail.
+          if op item get lakitu-tailnet-ip --vault adcbsm44sq5jkjf5hh7jmhdtg4 > /dev/null 2>&1; then
+            op item edit lakitu-tailnet-ip --vault adcbsm44sq5jkjf5hh7jmhdtg4 "notesPlain=$ip" > /dev/null
+          else
+            op item create --category "Secure Note" --vault adcbsm44sq5jkjf5hh7jmhdtg4 \
+              --title lakitu-tailnet-ip --tags terraform "notesPlain=$ip" < /dev/null > /dev/null
+          fi
           printf '%s\n' "$known" | sed "s/^[^ ]*/lakitu,$ip/" > ~/.ssh/known_hosts
           ssh-keygen -lf ~/.ssh/known_hosts
           cat > ~/.ssh/config <<EOF

@@ -34,7 +34,7 @@
 
 		// Lakitu mail relay: CI deploys, HAProxy to parakarry, parakarry to Postfix
 		{"src": ["tag:ci"], "dst": ["tag:lakitu"], "ip": ["22"]},
-		{"src": ["tag:lakitu"], "dst": ["10.11.0.73"], "ip": ["10025", "10465", "10587", "10993", "10443"]},
+		{"src": ["tag:lakitu"], "dst": ["10.11.0.73"], "ip": ["25", "10465", "10587", "10993", "10443"]},
 		{"src": ["10.11.0.73"], "dst": ["tag:lakitu"], "ip": ["2525"]},
 
 		// Allow users in "group:example" to access "tag:example", but only from
@@ -76,7 +76,7 @@
 		},
 		{
 			"src":    "tag:lakitu",
-			"accept": ["10.11.0.73:10025"],
+			"accept": ["10.11.0.73:25"],
 			"deny":   ["10.11.0.73:22"],
 		},
 	],
