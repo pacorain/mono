@@ -14,7 +14,7 @@ The name lakitu is a placeholder and easy to change.
 
 ## Before merging
 
-1. Apply `terraform/bootstrap` by hand, so CI may write `mx.` and `out.` records.
+1. Apply `terraform/bootstrap` by hand, so CI may write any rwhq.net record.
 2. In the Homelab vault, add an item `digitalocean` with a `credential` field
    holding a DigitalOcean API token with write access.
 3. In the secrets vault, add a password item `lakitu-tailscale-authkey` holding

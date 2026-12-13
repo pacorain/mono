@@ -160,25 +160,12 @@ data "aws_iam_policy_document" "apply_permissions" {
     resources = [data.aws_route53_zone.main.arn]
   }
 
-  # Applies may only change records under lab.<domain>, plus the mail names:
-  # mail.<domain> (parakarry), mx.<domain> and out.<domain> (lakitu).
+  # Applies may change any record in the domain's zone, and no other zone.
   statement {
-    sid       = "Route53LabRecords"
+    sid       = "Route53ZoneRecords"
     effect    = "Allow"
     actions   = ["route53:ChangeResourceRecordSets"]
     resources = [data.aws_route53_zone.main.arn]
-
-    condition {
-      test     = "ForAllValues:StringLike"
-      variable = "route53:ChangeResourceRecordSetsNormalizedRecordNames"
-      values = [
-        "lab.${var.domain_name}",
-        "*.lab.${var.domain_name}",
-        "mail.${var.domain_name}",
-        "mx.${var.domain_name}",
-        "out.${var.domain_name}",
-      ]
-    }
   }
 }
 
