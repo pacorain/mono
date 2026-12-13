@@ -22,10 +22,8 @@ resource "onepassword_item" "root_password" {
   }
 }
 
-# Password for the old admin@<domain> account. The plan no longer uses it
-# (austin@<domain> is now the admin, see ../stalwart/plan.ndjson.tpl); it's
-# kept so nobody is locked out before the new password is in use. Safe to
-# delete once austin@<domain> signs in with parakarry-austin-password.
+# The old admin@rwhq.net login, unused by the plan now. Delete once
+# austin@rwhq.net signs in with parakarry-austin-password.
 resource "onepassword_item" "admin_password" {
   vault    = local.secrets_vault
   title    = "parakarry-admin-password"
@@ -38,14 +36,14 @@ resource "onepassword_item" "admin_password" {
   }
 }
 
-# Password for Austin's mailbox (austin@<domain>, see
-# ../stalwart/plan.ndjson.tpl), which is also the admin login. The deploy
-# job writes it into the plan, so this item is the source of truth: change it
-# here (or regenerate it in 1Password) and redeploy to rotate it.
+# Austin's mailbox and admin login. The deploy sets Stalwart's password from
+# this item, so regenerate it here or in 1Password and redeploy to rotate it.
 resource "onepassword_item" "austin_password" {
   vault    = local.secrets_vault
   title    = "parakarry-austin-password"
-  category = "password"
+  category = "login"
+  username = "austin@rwhq.net"
+  url      = "https://mail.rwhq.net"
   tags     = ["terraform"]
   password_recipe {
     digits  = true

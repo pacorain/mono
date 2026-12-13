@@ -42,7 +42,7 @@ Nothing secret is in this repo. In the vault Terraform already writes to
 | Item | Made by | Used for |
 | --- | --- | --- |
 | `parakarry-root-password` | Terraform | root on the container |
-| `parakarry-austin-password` | Terraform | `austin@rwhq.net`, Austin's mailbox and the admin login |
+| `parakarry-austin-password` | Terraform | Login for `austin@rwhq.net` (mailbox and admin), fills in on mail.rwhq.net |
 | `parakarry-admin-password` | Terraform | Nothing now; the old `admin@rwhq.net` login. Safe to remove once `austin@rwhq.net` signs in |
 | `parakarry-ssh-host-key` | First deploy | parakarry's SSH host key, trusted on first sight |
 | `parakarry-domains` (optional) | You | Extra mail domains, one per line in the note; see `stalwart/README.md` |
