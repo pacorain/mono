@@ -21,14 +21,16 @@ Plans can't have comments, so the notes live here.
    (automatic); it only matters once mail goes out.
 2. **SystemSettings**: the server calls itself `mail.rwhq.net` and
    uses the domain above by default.
-3. **Account** `admin@rwhq.net` with the Admin role. Its password
-   comes from the `parakarry-admin-password` 1Password item (Terraform makes
-   it). Every deploy sets the password to that item's value again, so
-   1Password is the source of truth.
-4. **Account** `austin@rwhq.net`, Austin's mailbox, with the ordinary User
-   role. Its password comes from the `parakarry-austin-password` item, the
-   same way as the admin's.
-5. **AllowedIp** `10.11.0.0/22`, the home lab LAN. Stalwart's auto-ban
+3. **Account** `austin@rwhq.net`, Austin's mailbox, with the Admin role,
+   so the same login reads mail and runs the server. Its password comes from
+   the `parakarry-austin-password` 1Password item (Terraform makes it).
+   Every deploy sets the password to that item's value again, so 1Password
+   is the source of truth. There is no separate admin account: the deploy
+   uses its own throwaway recovery login, and recovery mode is also the way
+   back in if this login is ever lost. (The first deploys made
+   `admin@rwhq.net`; Austin renamed it to `austin` in the web admin on
+   Dec 13, which is the account this entry now matches by name.)
+4. **AllowedIp** `10.11.0.0/22`, the home lab LAN. Stalwart's auto-ban
    closes every connection from an address once it counts too many failed
    sign-ins or "scanning" requests from it, and bans don't expire. Nginx
    Proxy Manager (10.11.0.66) forwards every web visitor to `mail.rwhq.net`,
@@ -77,7 +79,7 @@ a duplicate each time.
 To see what's in the server now, as a plan:
 
 ```sh
-stalwart-cli --url http://parakarry.lab.rwhq.net:8080 --user admin@rwhq.net \
+stalwart-cli --url http://parakarry.lab.rwhq.net:8080 --user austin@rwhq.net \
   snapshot Domain Account
 ```
 
