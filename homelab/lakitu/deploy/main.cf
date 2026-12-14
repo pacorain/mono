@@ -23,3 +23,7 @@ message_size_limit = 52428800
 smtp_tls_security_level = may
 smtp_tls_loglevel = 1
 smtp_tls_CApath = /etc/ssl/certs
+
+# Queued mail is retried for 5 days (Postfix default), then bounced.
+# Tell the sender after 4 hours that it's still waiting (off by default).
+delay_warning_time = 4h
