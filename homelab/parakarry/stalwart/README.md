@@ -41,12 +41,14 @@ Plans can't have comments, so the notes live here.
    requests from it; these ranges are never banned. Adding one lifts an
    existing ban once Stalwart restarts (every deploy does). Bans hit
    cheep-cheep and rainbow-road on Dec 7 and Austin's iPad on Dec 13.
-7. **Http**: Stalwart takes the client address from `X-Forwarded-For`, so
-   behind Nginx Proxy Manager it sees each visitor's real address (and bans
-   outside visitors one by one, not NPM). The admin pages (`/admin`) answer
-   404 unless that address is in one of the ranges above. Mail, webmail,
-   `/account` and sign-in stay open to everyone. Requests from loopback and
-   recovery mode skip the rule, so recovery mode is the way back in.
+7. **Http**: Stalwart takes the client address from the connection itself.
+   From outside, `mail.rwhq.net` reaches it through lakitu, whose PROXY header
+   carries the real address; at home, luigi sends the name straight to
+   parakarry. The admin pages (`/admin`) answer 404 unless that address is in
+   one of the ranges above. Mail, webmail, `/account` and sign-in stay open to
+   everyone. Requests from loopback and recovery mode skip the rule, so
+   recovery mode is the way back in. (Until Dec 14 the name went through
+   Nginx Proxy Manager and the address came from `X-Forwarded-For`.)
 8. **Listeners** for mail coming through lakitu (`homelab/lakitu`). Lakitu
    reaches parakarry through Pyrogeddon, the tailnet's subnet router, so
    those connections come from `10.11.1.11`. On the listeners below, a
@@ -59,10 +61,7 @@ Plans can't have comments, so the notes live here.
      `relay-imaps` (10993): mail apps from the internet. Tailnet devices use
      the plain 465 and 993, since they also come through Pyrogeddon without
      a PROXY header.
-   - No relay listener for HTTPS yet: with `X-Forwarded-For` on, anyone
-     reaching it straight could fake their address. It comes with the move of
-     `mail.rwhq.net` off Nginx Proxy Manager, when the client address goes
-     back to the connection's own.
+   - `relay-https` (10443): web admin, JMAP and `/account` from the internet.
 9. **Outbound**: every message for a domain that isn't local goes to
    Postfix on lakitu (port 2525), which sends it as `out.rwhq.net`. Its
    tailnet address comes from the `lakitu-tailnet-ip` item, which lakitu's
