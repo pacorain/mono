@@ -1,3 +1,13 @@
 10.11.0.66 cheepcheep
 10.11.0.67 luigi
 10.11.0.67 dns
+# goomba.lab.rwhq.net goes through Nginx Proxy Manager (10.11.0.66) for HTTPS.
+# The goomba container itself is 10.11.0.69; CI and SSH use that IP directly.
+10.11.0.66 goomba
+# Stalwart mail server, LAN and tailnet only for now (no NPM in front).
+10.11.0.73 parakarry
+# mail.rwhq.net is parakarry's public name. Like goomba, it goes through Nginx
+# Proxy Manager at home so the web admin gets NPM's certificate. Mail apps
+# (IMAP 993, submission 465) need an NPM stream for those ports, or point this
+# line at 10.11.0.73 instead.
+10.11.0.66 mail.rwhq.net
