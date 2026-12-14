@@ -189,7 +189,8 @@ jobs:
           fi
           # Stalwart on parakarry reads this to hand lakitu its outgoing mail.
           if op item get lakitu-tailnet-ip --vault adcbsm44sq5jkjf5hh7jmhdtg4 > /dev/null 2>&1; then
-            op item edit lakitu-tailnet-ip --vault adcbsm44sq5jkjf5hh7jmhdtg4 "notesPlain=$ip" > /dev/null
+            op item edit lakitu-tailnet-ip --vault adcbsm44sq5jkjf5hh7jmhdtg4 "notesPlain=$ip" \
+                < /dev/null > /dev/null # op reads a piped stdin as JSON
           else
             op item create --category "Secure Note" --vault adcbsm44sq5jkjf5hh7jmhdtg4 \
               --title lakitu-tailnet-ip --tags terraform "notesPlain=$ip" < /dev/null > /dev/null
