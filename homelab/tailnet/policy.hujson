@@ -32,6 +32,9 @@
 		// Parakarry mail server deploy
 		{"src": ["tag:ci"], "dst": ["10.11.0.73"], "ip": ["22"]},
 
+		// Goombario mail bridge deploy
+		{"src": ["tag:ci"], "dst": ["10.11.0.74"], "ip": ["22"]},
+
 		// Lakitu mail relay: CI deploys, HAProxy to parakarry, parakarry to Postfix
 		{"src": ["tag:ci"], "dst": ["tag:lakitu"], "ip": ["22"]},
 		{"src": ["tag:lakitu"], "dst": ["10.11.0.73"], "ip": ["25", "10465", "10587", "10993", "10443"]},
@@ -72,7 +75,7 @@
 	"tests": [
 		{
 			"src":    "tag:ci",
-			"accept": ["10.11.0.1:8006", "10.11.0.67:22", "10.11.0.69:22", "10.11.0.73:22"],
+			"accept": ["10.11.0.1:8006", "10.11.0.67:22", "10.11.0.69:22", "10.11.0.73:22", "10.11.0.74:22"],
 		},
 		{
 			"src":    "tag:lakitu",
