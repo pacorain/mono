@@ -66,6 +66,12 @@ Plans can't have comments, so the notes live here.
    Postfix on lakitu (port 2525), which sends it as `out.rwhq.net`. Its
    tailnet address comes from the `lakitu-tailnet-ip` item, which lakitu's
    deploy writes. If lakitu is rebuilt, run the Parakarry workflow again.
+10. **Backups**: a **SymmetricKey** "Mail backups" from the
+    `parakarry-backup-key` item, and **DataRetention** set to back up the
+    data store every day at 08:00 UTC to the S3 bucket in
+    `parakarry-backup-s3`, encrypted with that key. Stalwart never changes
+    a key it already has, so the deploy checks that the two still match.
+    See `../BACKUPS.md`.
 
 Stalwart's other default listeners stay as they were, on every interface:
 submissions 465, IMAPS 993, POP3S 995, ManageSieve 4190, HTTPS 443 and plain
