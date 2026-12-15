@@ -44,11 +44,12 @@ Plans can't have comments, so the notes live here.
 7. **Http**: Stalwart takes the client address from the connection itself.
    From outside, `mail.rwhq.net` reaches it through lakitu, whose PROXY header
    carries the real address; at home, luigi sends the name straight to
-   parakarry. The admin pages (`/admin`) answer 404 unless that address is in
-   one of the ranges above. Mail, webmail, `/account` and sign-in stay open to
-   everyone. Requests from loopback and recovery mode skip the rule, so
-   recovery mode is the way back in. (Until Dec 14 the name went through
-   Nginx Proxy Manager and the address came from `X-Forwarded-For`.)
+   parakarry. Every page, `/admin` included, is open to everyone for now:
+   Austin's devices reach `mail.rwhq.net` from the home's public IP, so a
+   home-only rule shut him out (Dec 13). The admin still needs an admin
+   sign-in, and auto-ban counts failures against the real address. (Until
+   Dec 14 the name went through Nginx Proxy Manager and the address came
+   from `X-Forwarded-For`.)
 8. **Listeners** for mail coming through lakitu (`homelab/lakitu`). Lakitu
    reaches parakarry through Pyrogeddon, the tailnet's subnet router, so
    those connections come from `10.11.1.11`. On the listeners below, a
