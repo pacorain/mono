@@ -33,6 +33,7 @@ jobs:
         run: |
           jq -c . homelab/parakarry/stalwart/plan.ndjson.tpl > /dev/null
           jq -e 'type == "object"' homelab/parakarry/stalwart/config.json > /dev/null
+          bash -n homelab/parakarry/deploy/upload-sieve.sh
 
   plan:
     name: terraform plan
@@ -301,3 +302,14 @@ jobs:
             done
             journalctl -u stalwart -n 80 --no-pager
             exit 1'
+      - name: Upload Sieve scripts
+        # Austin's mailbox only, since CI has its password. Signs in as
+        # Austin, so it runs after the normal restart.
+        env:
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+        run: |
+          ssh -f -N -o ExitOnForwardFailure=yes -L 18081:127.0.0.1:8080 parakarry
+          pw=$(op read "op://adcbsm44sq5jkjf5hh7jmhdtg4/parakarry-austin-password/password")
+          echo "::add-mask::$pw"
+          STALWART_URL=http://127.0.0.1:18081 SIEVE_PASSWORD="$pw" \
+            homelab/parakarry/deploy/upload-sieve.sh "homelab/parakarry/sieve/austin@rwhq.net"
