@@ -11,7 +11,9 @@ and web traffic for rwhq.net and passes it to parakarry over the tailnet.
   listeners (25, 10465, 10587, 10993, 10443) with PROXY protocol v2, so
   Stalwart sees the real client IP. TLS ends at Stalwart.
 - **Postfix** listens on 2525 for parakarry only and sends mail out as
-  `out.rwhq.net`. Port 2525 is closed on the public side.
+  `out.rwhq.net`. Port 2525 is closed on the public side. If a recipient's server
+  isn't taking mail, Postfix keeps retrying for 5 days, tells the sender after
+  4 hours that the message is still waiting, and bounces it after the 5 days.
 
 Config lives in `deploy/`; CI checks it on every PR and deploys it over the
 tailnet after apply.
