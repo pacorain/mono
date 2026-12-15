@@ -1,14 +1,12 @@
 # Parakarry
 
-Parakarry runs [Stalwart](https://stalw.art), my mail server. For now it's
-reachable only on the LAN and over the tailnet: no port forwards, no public
-DNS, no Nginx Proxy Manager host, and it neither receives nor sends mail on
-the internet. This is the first piece of moving mail off the DigitalOcean
-server.
+Parakarry runs [Stalwart](https://stalw.art), my mail server, for rwhq.net.
+From the internet it's reached through lakitu (`homelab/lakitu`) at
+`mail.rwhq.net`; at home that name goes straight to parakarry. Other domains
+still live on the old DigitalOcean server and move over one at a time.
 
-Later pieces: real certificates and pinned listeners, my own mailbox, Sieve
-rules deployed from `sieve/`, a small service that reads mail over JMAP and
-proposes Sieve rules as PRs, and finally MX records and outbound delivery.
+Later pieces: pinned listeners, Sieve rules deployed from `sieve/`, and a
+small service that reads mail over JMAP and proposes Sieve rules as PRs.
 
 ## Layout
 
@@ -68,9 +66,9 @@ Nothing secret is in this repo. In the vault Terraform already writes to
 ### 2. Merge
 
 CI creates the container, the account password and the public
-`mail.rwhq.net` record (home IP, from the `home-public-ip` item), then deploys
-Stalwart right away. The luigi workflow adds `parakarry.lab.rwhq.net` →
-`10.11.0.73` and `mail.rwhq.net` → `10.11.0.66` (NPM) to home DNS.
+`mail.rwhq.net` record (a CNAME to lakitu's `mx.rwhq.net`), then deploys
+Stalwart right away. The luigi workflow adds `parakarry.lab.rwhq.net` and
+`mail.rwhq.net` → `10.11.0.73` to home DNS.
 
 ### 3. Host key (automatic)
 
@@ -88,14 +86,10 @@ without a change, use Actions → Parakarry → Run workflow.
 
 ### 5. Look around
 
-Open `https://mail.rwhq.net/admin` once Nginx Proxy Manager has a proxy
-host for it (`mail.rwhq.net` → `http://10.11.0.73:8080`, websockets on, with a
-Let's Encrypt certificate). Opening the web admin by IP gave "Unknown client
-id"; reaching it by the server's own name should avoid that. Sign in as
-`austin@rwhq.net` with the `parakarry-austin-password` item. Stalwart's own
-HTTPS on 443 and IMAPS on 993 (at `parakarry.lab.rwhq.net`) work too, but with
-whatever certificate Stalwart makes up until certificates are set up, so
-expect a warning.
+Open `https://mail.rwhq.net/admin` and sign in as `austin@rwhq.net` with the
+`parakarry-austin-password` item. Mail apps use `mail.rwhq.net` too: IMAP 993
+and submission 465, both with TLS. Stalwart's Let's Encrypt certificate covers
+`*.rwhq.net`, so there's no warning from outside or at home.
 
 ## Mail through lakitu
 
