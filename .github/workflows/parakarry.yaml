@@ -245,6 +245,32 @@ jobs:
                 done
                 journalctl -u stalwart -n 50 --no-pager
                 exit 1'
+      - name: Backup key
+        # Made once and kept in 1Password: it's the only way to read the
+        # backups, so it is never replaced (see homelab/parakarry/BACKUPS.md).
+        env:
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          VAULT: adcbsm44sq5jkjf5hh7jmhdtg4
+        run: |
+          if op read "op://$VAULT/parakarry-backup-key/password" > /dev/null 2>&1; then
+            echo "Using the backup key saved in 1Password."
+            exit 0
+          fi
+          ssh -N -o ExitOnForwardFailure=yes -L 18081:127.0.0.1:8080 parakarry &
+          tunnel=$!
+          trap 'kill $tunnel' EXIT
+          for _ in $(seq 1 15); do timeout 1 bash -c '</dev/tcp/127.0.0.1/18081' 2>/dev/null && break; sleep 1; done
+          existing=$(STALWART_URL=http://127.0.0.1:18081 STALWART_USER=deploy STALWART_PASSWORD="$DEPLOY_ADMIN_PASSWORD" \
+            stalwart-cli query SymmetricKey --json | jq -r 'select(.description == "Mail backups") | .id')
+          if [ -n "$existing" ]; then
+            echo "::error::Stalwart already has a backup key but the parakarry-backup-key item is missing. Restore the item from 1Password's Recently Deleted; a new key can't read the old backups."
+            exit 1
+          fi
+          key=$(openssl rand -base64 32)
+          echo "::add-mask::$key"
+          op item create --category Password --vault "$VAULT" --title parakarry-backup-key \
+            --tags ci,backup "password=$key" < /dev/null > /dev/null
+          echo "Made a new backup key and saved it as parakarry-backup-key."
       - name: Apply plan
         env:
           OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
@@ -278,6 +304,35 @@ jobs:
             stalwart-cli apply --file "$plan" || status=$?
           rm -f "$plan"
           exit "$status"
+      - name: Check backup key
+        # Stalwart never replaces a key it already has, so check that the key in
+        # 1Password is the one it encrypts with: same key, same fingerprint.
+        env:
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          STALWART_URL: http://127.0.0.1:18081
+          STALWART_USER: deploy
+        run: |
+          export STALWART_PASSWORD="$DEPLOY_ADMIN_PASSWORD"
+          ssh -N -o ExitOnForwardFailure=yes -L 18081:127.0.0.1:8080 parakarry &
+          tunnel=$!
+          trap 'kill $tunnel' EXIT
+          for _ in $(seq 1 15); do timeout 1 bash -c '</dev/tcp/127.0.0.1/18081' 2>/dev/null && break; sleep 1; done
+          # A check key left by an earlier failed run would keep its old value.
+          stale=$(stalwart-cli query SymmetricKey --json | jq -r 'select(.description == "Backup key check") | .id')
+          [ -z "$stale" ] || stalwart-cli delete SymmetricKey --ids "$stale"
+          op read op://adcbsm44sq5jkjf5hh7jmhdtg4/parakarry-backup-key/password \
+            | jq -Rc '{"@type":"upsert",object:"SymmetricKey",matchOn:["description"],
+                value:{check:{description:"Backup key check",cipher:"aes256Gcm",key:{"@type":"Value",secret:.}}}}' \
+            | stalwart-cli apply --quiet --stdin
+          keys=$(stalwart-cli query SymmetricKey --json)
+          stalwart-cli delete SymmetricKey --ids "$(jq -r 'select(.description == "Backup key check") | .id' <<<"$keys")"
+          server=$(jq -r 'select(.description == "Mail backups") | .fingerprint' <<<"$keys")
+          vault=$(jq -r 'select(.description == "Backup key check") | .fingerprint' <<<"$keys")
+          if [ -z "$server" ] || [ "$server" != "$vault" ]; then
+            echo "::error::Stalwart encrypts backups with a key other than parakarry-backup-key (server ${server:-none}, 1Password $vault). See homelab/parakarry/BACKUPS.md."
+            exit 1
+          fi
+          echo "Backups are encrypted with parakarry-backup-key (fingerprint $server)."
       - name: Leave recovery mode
         # Runs even if the plan failed, so the throwaway login never stays.
         if: always() && steps.recovery.outcome != 'skipped'
@@ -301,3 +356,33 @@ jobs:
             done
             journalctl -u stalwart -n 80 --no-pager
             exit 1'
+      - name: Back up now
+        # Takes one backup right away, so a wrong bucket or key fails here
+        # rather than at night. Stalwart deletes the task once the backup is in S3.
+        env:
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          STALWART_URL: http://127.0.0.1:18082
+          STALWART_USER: austin@rwhq.net
+        run: |
+          STALWART_PASSWORD=$(op read op://adcbsm44sq5jkjf5hh7jmhdtg4/parakarry-austin-password/password)
+          echo "::add-mask::$STALWART_PASSWORD"
+          export STALWART_PASSWORD
+          ssh -N -o ExitOnForwardFailure=yes -L 18082:127.0.0.1:8080 parakarry &
+          tunnel=$!
+          trap 'kill $tunnel' EXIT
+          for _ in $(seq 1 15); do timeout 1 bash -c '</dev/tcp/127.0.0.1/18082' 2>/dev/null && break; sleep 1; done
+          id=$(stalwart-cli create Task/StoreMaintenance --field maintenanceType=backup \
+            --field "status={\"@type\":\"Pending\",\"due\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"}" | awk '{print $NF}')
+          for _ in $(seq 1 60); do
+            sleep 5
+            if ! task=$(stalwart-cli get Task "$id" --json 2>/dev/null); then
+              echo "Backup written to S3."
+              exit 0
+            fi
+            reason=$(jq -r '.status.failureReason // empty' <<<"$task")
+            if [ -n "$reason" ]; then
+              echo "::error::Backup failed: $reason"
+              exit 1
+            fi
+          done
+          echo "::warning::The backup is still running after 5 minutes; check journalctl -u stalwart for store.data-store-backed-up."
