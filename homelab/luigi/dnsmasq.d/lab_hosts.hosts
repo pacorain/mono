@@ -4,6 +4,8 @@
 # goomba.lab.rwhq.net goes through Nginx Proxy Manager (10.11.0.66) for HTTPS.
 # The goomba container itself is 10.11.0.69; CI and SSH use that IP directly.
 10.11.0.66 goomba
+# goombario.lab.rwhq.net (mail bridge, container 10.11.0.74) goes through NPM too.
+10.11.0.66 goombario
 # Stalwart mail server.
 10.11.0.73 parakarry
 # mail.rwhq.net is parakarry's public name (lakitu, from outside). At home it
