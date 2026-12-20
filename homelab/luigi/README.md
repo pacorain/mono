@@ -67,22 +67,22 @@ the container is recreated, since it gets a new host key.
 ## Home network
 
 luigi also has a NIC on rainbow-road's home bridge (`home_bridge` in
-`terraform/terraform.tf`) at `192.168.5.53`, so home devices
-(192.168.4.0/22) query it directly. No NAT on rainbow-road is needed, and CI
-only touches the container through the Proxmox API.
+`terraform/terraform.tf`), so home devices (192.168.4.0/22) query it
+directly. It gets its address by DHCP from the home router, with a fixed MAC
+(`home_mac`) so the reservation survives a rebuild. No NAT on rainbow-road is
+needed, and CI only touches the container through the Proxmox API.
 
 Once per setup, outside this repo:
 
 - The home bridge exists on rainbow-road, and the CI Proxmox token has
   `SDN.Use` on it (like `vmbr0`).
-- The home router never hands out `192.168.5.53` by DHCP (a reservation or
-  an exclusion).
-- The home router gives out `192.168.5.53` as the DNS server. After that,
-  the old hand-written DNAT rules for `192.168.5.100:53` on rainbow-road can
-  go.
+- The home router has a DHCP reservation for `home_mac`.
+- The home router gives out that reserved address as the DNS server. After
+  that, the old hand-written DNAT rules for `192.168.5.100:53` on
+  rainbow-road can go.
 
 ```sh
-dig @192.168.5.53 luigi.lab.rwhq.net   # from a home device
+dig @<reserved address> luigi.lab.rwhq.net   # from a home device
 ```
 
 ## Checking it

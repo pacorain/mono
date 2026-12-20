@@ -20,10 +20,10 @@ resource "proxmox_virtual_environment_container" "luigi" {
       }
     }
     # eth1: home network, so home devices can query luigi directly.
-    # No gateway here; the default route stays on the lab side.
+    # DHCP routes get metric 200+, so the lab default route stays first.
     ip_config {
       ipv4 {
-        address = "${local.home_dns_ip}/22"
+        address = "dhcp"
       }
     }
     user_account {
@@ -39,8 +39,9 @@ resource "proxmox_virtual_environment_container" "luigi" {
   }
 
   network_interface {
-    name   = "eth1"
-    bridge = local.home_bridge
+    name        = "eth1"
+    bridge      = local.home_bridge
+    mac_address = local.home_mac
   }
 
   disk {

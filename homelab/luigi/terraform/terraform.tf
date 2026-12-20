@@ -33,8 +33,8 @@ provider "onepassword" {} # Use environment variable
 locals {
   pool = "terraform"
 
-  # rainbow-road's bridge on the home network (192.168.4.0/22), and
-  # luigi's address there. Home devices use this IP as their DNS server.
+  # rainbow-road's bridge on the home network (192.168.4.0/22). luigi
+  # gets its address there by DHCP, reserved on the router by this MAC.
   home_bridge = "vmbr1"
-  home_dns_ip = "192.168.5.53"
+  home_mac    = "02:4C:55:49:47:49" # "LUIGI", locally administered
 }
