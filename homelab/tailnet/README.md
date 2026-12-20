@@ -42,8 +42,8 @@ itself from `TAILSCALE_OAUTH_CLIENT_ID` and `TAILSCALE_AUDIENCE`.
 
 | Used by | Subject | Scopes | Secrets |
 | --- | --- | --- | --- |
-| plan (any PR or branch) | `repo:pacorain/mono:*` | `policy_file:read` | `TS_POLICY_READ_CLIENT_ID`, `TS_POLICY_READ_AUDIENCE` |
-| apply | `repo:pacorain/mono:environment:production` | `policy_file` | `TS_POLICY_WRITE_CLIENT_ID`, `TS_POLICY_WRITE_AUDIENCE` |
+| plan (any PR or branch) | `repo:pacorain/mono:*` | `policy_file:read`, `dns:read` | `TS_POLICY_READ_CLIENT_ID`, `TS_POLICY_READ_AUDIENCE` |
+| apply | `repo:pacorain/mono:environment:production` | `policy_file`, `dns` | `TS_POLICY_WRITE_CLIENT_ID`, `TS_POLICY_WRITE_AUDIENCE` |
 
 Tailscale adds the companion scopes each one needs (device read access) when
 you pick them. Neither needs tags. They're separate from the `tag:ci`
@@ -51,6 +51,27 @@ identity that joins runners to the tailnet, so a PR can never write the policy.
 
 State is in S3 at `lab/tailnet/terraform.tfstate`; the existing plan and apply
 roles already cover it.
+
+## Split DNS
+
+`terraform/dns.tf` sends `mail.rwhq.net` lookups to luigi (`10.11.0.67`) on
+every device that uses Tailscale DNS. Luigi answers with parakarry's LAN IP,
+so while Tailscale is on, mail and `/admin` go straight to Stalwart over the
+subnet route instead of through lakitu. Stalwart sees a lab or tailnet
+address, which `/admin` allows and auto-ban never blocks. The certificate
+already covers the name (`*.rwhq.net`).
+
+- Only `mail.rwhq.net` is split, so nothing else in `rwhq.net` changes.
+- A device needs subnet routes accepted (the default on macOS and iOS) and a
+  grant to luigi on port 53 and parakarry; the policy's tests check both for
+  the owner's login.
+- Tagged machines that can't reach luigi (`tag:lakitu`, `tag:ci`) can't
+  resolve `mail.rwhq.net` while Tailscale DNS is on. Nothing on them uses it.
+- Devices without Tailscale keep using the public name, through lakitu.
+
+Both identities need the `dns` scopes listed in the Credentials table. Add
+them in the admin console (or make new identities and update the secrets)
+before the first plan that includes `dns.tf`.
 
 ## First-time setup (by hand, once)
 
