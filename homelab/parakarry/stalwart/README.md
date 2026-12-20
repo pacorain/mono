@@ -41,6 +41,10 @@ Plans can't have comments, so the notes live here.
    requests from it; these ranges are never banned. Adding one lifts an
    existing ban once Stalwart restarts (every deploy does). Bans hit
    cheep-cheep and rainbow-road on Dec 7 and Austin's iPad on Dec 13.
+   The home public IP is allowed too, read at deploy from the 1Password
+   item `home-public-ip`: since mail.rwhq.net moved to lakitu, household
+   devices arrive from it. If that IP changes, update the item and re-run
+   Parakarry; the old entry stays until deleted in the web admin.
 7. **Http**: Stalwart takes the client address from the connection itself.
    From outside, `mail.rwhq.net` reaches it through lakitu, whose PROXY header
    carries the real address; at home, luigi sends the name straight to
