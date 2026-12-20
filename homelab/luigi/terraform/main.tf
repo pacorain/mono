@@ -33,9 +33,12 @@ resource "proxmox_virtual_environment_container" "luigi" {
   }
 
   # ip_config blocks above map to these NICs in order.
+  # Matches luigi's live net0, so taking it into Terraform changes nothing.
   network_interface {
-    name   = "eth0"
-    bridge = "vmbr0"
+    name        = "eth0"
+    bridge      = "vmbr0"
+    firewall    = true
+    mac_address = "BC:24:11:80:D9:0A"
   }
 
   network_interface {
