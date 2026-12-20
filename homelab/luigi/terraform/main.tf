@@ -13,6 +13,13 @@ resource "proxmox_virtual_environment_container" "luigi" {
 
   initialization {
     hostname = "luigi"
+
+    # luigi's own lookups (apk, etc.) go straight to Quad9, not to itself.
+    # dnsmasq's upstream is separate: server= lines in dnsmasq.d/base.conf.
+    dns {
+      servers = ["9.9.9.9", "149.112.112.112"]
+    }
+
     ip_config {
       ipv4 {
         address = "10.11.0.67/22"
