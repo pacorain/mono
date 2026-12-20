@@ -251,6 +251,8 @@ jobs:
         run: |
           ssh -f -N -o ExitOnForwardFailure=yes -L 18080:127.0.0.1:8080 parakarry
           plan="$RUNNER_TEMP/plan.ndjson"
+          # The plan's AllowedIp entry for home; keep the address out of the logs.
+          echo "::add-mask::$(op read op://adcbsm44sq5jkjf5hh7jmhdtg4/home-public-ip/password)"
           ( umask 077; op inject -i homelab/parakarry/stalwart/plan.ndjson.tpl -o "$plan" )
           # Extra domains live in 1Password, not the repo (see stalwart/README.md).
           # No item, or an empty one, means only the domains in the plan.
