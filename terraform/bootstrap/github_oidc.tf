@@ -92,7 +92,7 @@ data "aws_iam_policy_document" "plan_permissions" {
   statement {
     sid       = "Route53ZoneRead"
     actions   = local.route53_zone_read_actions
-    resources = [data.aws_route53_zone.main.arn]
+    resources = local.mail_zone_arns
   }
 }
 
@@ -157,15 +157,15 @@ data "aws_iam_policy_document" "apply_permissions" {
     sid       = "Route53ZoneRead"
     effect    = "Allow"
     actions   = local.route53_zone_read_actions
-    resources = [data.aws_route53_zone.main.arn]
+    resources = local.mail_zone_arns
   }
 
-  # Applies may change any record in the domain's zone, and no other zone.
+  # Applies may change any record in the mail zones, and no other zone.
   statement {
     sid       = "Route53ZoneRecords"
     effect    = "Allow"
     actions   = ["route53:ChangeResourceRecordSets"]
-    resources = [data.aws_route53_zone.main.arn]
+    resources = local.mail_zone_arns
   }
 }
 
