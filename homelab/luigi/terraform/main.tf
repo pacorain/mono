@@ -32,6 +32,13 @@ resource "proxmox_virtual_environment_container" "luigi" {
     }
   }
 
+  # Matches what Proxmox reports, so a plan never drops luigi's only NIC.
+  network_interface {
+    name     = "eth0"
+    bridge   = "vmbr0"
+    firewall = true
+  }
+
   disk {
     datastore_id = "local-lvm"
     size         = 8
