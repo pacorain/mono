@@ -39,6 +39,8 @@ resource "aws_s3_bucket_lifecycle_configuration" "terraform_state" {
   rule {
     id     = "expire-old-versions"
     status = "Enabled"
+    # Empty filter means the whole bucket, as before; the provider now wants one.
+    filter {}
     noncurrent_version_expiration {
       noncurrent_days = 90
     }
