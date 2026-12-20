@@ -79,5 +79,10 @@
 			"accept": ["10.11.0.73:25"],
 			"deny":   ["10.11.0.73:22"],
 		},
+		// Split DNS for mail.rwhq.net: luigi answers, parakarry serves.
+		{
+			"src":    "hey@paco.wtf",
+			"accept": ["10.11.0.67:53", "10.11.0.73:443", "10.11.0.73:993"],
+		},
 	],
 }
