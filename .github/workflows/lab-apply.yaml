@@ -1,4 +1,4 @@
-name: Lab Plan
+name: Lab Apply
 
 on:
   push:
@@ -19,30 +19,16 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-      - name: Setup AWS Credentials
-        uses: aws-actions/configure-aws-credentials@v4
+      - name: Terraform setup
+        uses: ./.github/actions/terraform-setup
         with:
-          aws-region: us-east-1
+          working-directory: terraform/lab
           role-to-assume: ${{ vars.APPLY_ROLE_ARN }}
-      - name: Install Terraform
-        uses: hashicorp/setup-terraform@v4
-        with:
-          terraform_version: 1.15
-      - name: Setup 1Password CLI
-        uses: 1Password/install-cli-action@v4
-      
-      - name: Connect to Tailnet
-        uses: tailscale/github-action@v4
-        with:
-          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
-          audience: ${{ secrets.TS_AUDIENCE }}
-          tags: tag:ci
-          ping: ${{ vars.TAILNET_PING }}
-
-      - name: Initialize Terraform
-        env:
-          TF_CLI_ARGS_init: -backend-config=bucket=${{ secrets.TERRAFORM_STATE_BUCKET }} -backend-config=key=lab/terraform.tfstate -backend-config=region=us-east-1
-        run: terraform init
+          state-bucket: ${{ secrets.TERRAFORM_STATE_BUCKET }}
+          state-key: lab/terraform.tfstate
+          ts-oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          ts-audience: ${{ secrets.TS_AUDIENCE }}
+          ts-ping: ${{ vars.TAILNET_PING }}
 
       - name: Run Terraform Apply
         id: apply

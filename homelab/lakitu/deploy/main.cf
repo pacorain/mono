@@ -1,0 +1,29 @@
+# Outbound only: parakarry hands over signed mail, this sends it as out.rwhq.net.
+compatibility_level = 3.6
+myhostname = out.rwhq.net
+mydomain = rwhq.net
+myorigin = $myhostname
+mydestination =
+local_recipient_maps =
+local_transport = error:no local delivery
+alias_maps =
+alias_database =
+biff = no
+
+# Port 2525 is closed by the DigitalOcean firewall; only parakarry may relay.
+inet_interfaces = all
+inet_protocols = ipv4
+mynetworks = 127.0.0.0/8 10.11.0.73/32
+smtpd_client_restrictions = permit_mynetworks, reject
+smtpd_relay_restrictions = permit_mynetworks, reject
+smtpd_banner = $myhostname ESMTP
+disable_vrfy_command = yes
+message_size_limit = 52428800
+
+smtp_tls_security_level = may
+smtp_tls_loglevel = 1
+smtp_tls_CApath = /etc/ssl/certs
+
+# Queued mail is retried for 5 days (Postfix default), then bounced.
+# Tell the sender after 4 hours that it's still waiting (off by default).
+delay_warning_time = 4h
