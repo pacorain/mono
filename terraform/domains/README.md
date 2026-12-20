@@ -19,21 +19,8 @@ On porkbun.com, once, when buying the domain:
 2. Turn on API access for the domain.
 3. Make an API key that can read and change domains, limited to
    `kc0vfe.net`, without the purchase permission.
-4. Save it in the 1Password Environment the Domains workflow names
-   (`PORKBUN_OP_ENVIRONMENT`), as `PORKBUN_API_KEY` and `PORKBUN_SECRET_KEY`.
-
-## 1Password
-
-This stack doesn't use the Homelab vault or `OP_SERVICE_ACCOUNT_TOKEN`. CI
-reads the Porkbun keys from a 1Password Environment with
-`op run --environment` (CLI 2.43.0 or later), using its own service account:
-
-1. On 1Password.com, make a service account with read access to that one
-   Environment and no vaults. Its access can't be changed later.
-2. Save its token as the repository secret `OP_DOMAINS_TOKEN`.
-
-A leaked token reaches only the two Porkbun keys, and the key itself is
-limited to `kc0vfe.net` with no purchase permission.
+4. Save it in 1Password as `porkbun-kc0vfe` in the Homelab vault, an API
+   Credential with the API key as `username` and the secret as `credential`.
 
 ## Records
 

@@ -23,6 +23,5 @@ provider "aws" {
   region = "us-east-1"
 }
 
-# Key and secret come from PORKBUN_API_KEY and PORKBUN_SECRET_KEY,
-# loaded from the 1Password Environment in the Domains workflow.
+# Key and secret come from PORKBUN_API_KEY and PORKBUN_SECRET_KEY (.env.tpl).
 provider "porkbun" {}
