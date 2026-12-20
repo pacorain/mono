@@ -1,2 +1,2 @@
-PORKBUN_API_KEY=op://Homelab/porkbun-kc0vfe/username
-PORKBUN_SECRET_KEY=op://Homelab/porkbun-kc0vfe/credential
+PORKBUN_API_KEY=op://Homelab/porkbun_kc0vfe/username
+PORKBUN_SECRET_KEY=op://Homelab/porkbun_kc0vfe/credential

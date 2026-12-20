@@ -19,7 +19,7 @@ On porkbun.com, once, when buying the domain:
 2. Turn on API access for the domain.
 3. Make an API key that can read and change domains, limited to
    `kc0vfe.net`, without the purchase permission.
-4. Save it in 1Password as `porkbun-kc0vfe` in the Homelab vault, an API
+4. Save it in 1Password as `porkbun_kc0vfe` in the Homelab vault, an API
    Credential with the API key as `username` and the secret as `credential`.
 
 ## Records
