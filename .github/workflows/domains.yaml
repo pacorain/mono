@@ -9,6 +9,10 @@ on:
     paths: [ "terraform/domains/**/*", ".github/workflows/domains.yaml" ]
   workflow_dispatch:
 
+env:
+  # The 1Password Environment with only the Porkbun keys, not the Homelab vault.
+  PORKBUN_OP_ENVIRONMENT: wfqklbhw3n6dmwwhjolyxwd4bm
+
 jobs:
   plan:
     name: terraform plan
@@ -36,10 +40,11 @@ jobs:
       - name: Run Terraform Plan
         id: plan
         env:
-          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          # Service account that can read only that Environment.
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_DOMAINS_TOKEN }}
         run: |
           set -o pipefail
-          op run --env-file .env.tpl -- \
+          op run --environment "$PORKBUN_OP_ENVIRONMENT" -- \
             terraform \
             plan \
             -no-color \
@@ -95,8 +100,9 @@ jobs:
           tailnet: "false"
       - name: Run Terraform Apply
         env:
-          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          # Service account that can read only that Environment.
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_DOMAINS_TOKEN }}
         run: |
-          op run --env-file .env.tpl -- \
+          op run --environment "$PORKBUN_OP_ENVIRONMENT" -- \
             terraform apply \
             domains.tfplan
