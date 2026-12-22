@@ -1,0 +1,52 @@
+# Uptime Kuma and AutoKuma, which keeps the monitors in ../monitors in sync.
+# CI writes KUMA_HOST (boo's tailnet IP) to .env next to this file.
+
+services:
+  uptime-kuma:
+    # Pinned. To upgrade, read the release notes first.
+    image: louislam/uptime-kuma:2.5.13
+    restart: unless-stopped
+    # Host networking, so checks go out through the tailnet's subnet route.
+    network_mode: host
+    environment:
+      # Listen on the tailnet only; the DigitalOcean firewall is the backstop.
+      UPTIME_KUMA_HOST: ${KUMA_HOST:?KUMA_HOST is boo's tailnet IP}
+      UPTIME_KUMA_PORT: "3001"
+    volumes:
+      - /var/lib/uptime-kuma:/app/data
+
+  autokuma:
+    # 2.1 RC: reconnects after Uptime Kuma restarts and reads @/file secrets.
+    image: ghcr.io/bigboot/autokuma:2.1.0-rc.2
+    # Off until the boo-kuma-admin 1Password item exists (see README).
+    profiles: [autokuma]
+    restart: unless-stopped
+    network_mode: host
+    depends_on: [uptime-kuma]
+    environment:
+      AUTOKUMA__KUMA__URL: http://${KUMA_HOST}:3001
+      AUTOKUMA__KUMA__USERNAME: "@/config/kuma-username"
+      AUTOKUMA__KUMA__PASSWORD: "@/config/kuma-password"
+      AUTOKUMA__STATIC_MONITORS: /config/monitors
+      AUTOKUMA__DOCKER__ENABLED: "false"
+      # The repo is the source of truth: a deleted file deletes its monitor.
+      AUTOKUMA__ON_DELETE: delete
+      AUTOKUMA__DEFAULT_SETTINGS: |-
+        ping.notification_name_list: ["alerts"]
+        port.notification_name_list: ["alerts"]
+        http.notification_name_list: ["alerts"]
+        dns.notification_name_list: ["alerts"]
+        push.notification_name_list: ["alerts"]
+        ping.max_retries: 2
+        port.max_retries: 2
+        http.max_retries: 2
+        dns.max_retries: 2
+        push.max_retries: 1
+        ping.retry_interval: 30
+        port.retry_interval: 30
+        http.retry_interval: 30
+        dns.retry_interval: 30
+        push.retry_interval: 60
+    volumes:
+      - /etc/boo/autokuma:/config:ro
+      - /var/lib/autokuma:/data

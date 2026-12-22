@@ -1,0 +1,7 @@
+# Stalwart on its LAN address, bypassing lakitu.
+type = "port"
+name = "parakarry HTTPS (443)"
+parent_name = "lab"
+hostname = "10.11.0.73"
+port = 443
+interval = 60

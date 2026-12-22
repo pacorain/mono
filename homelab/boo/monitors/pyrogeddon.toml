@@ -1,0 +1,6 @@
+# The tailnet's way into the lab. If this is down, every Lab check is too.
+type = "ping"
+name = "Pyrogeddon (subnet router)"
+parent_name = "lab"
+hostname = "10.11.1.11"
+interval = 60
