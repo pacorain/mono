@@ -45,6 +45,8 @@
 		{"src": ["tag:boo"], "dst": ["10.11.0.66"], "ip": ["tcp:443"]},
 		{"src": ["tag:boo"], "dst": ["10.11.0.69"], "ip": ["tcp:8000"]},
 		{"src": ["tag:boo"], "dst": ["10.11.0.73"], "ip": ["tcp:25", "tcp:443", "tcp:993"]},
+		// Each Proxmox node pushes a heartbeat to boo's Uptime Kuma
+		{"src": ["10.11.0.1", "10.11.0.2", "10.11.0.3", "10.11.0.4", "10.11.0.5"], "dst": ["tag:boo"], "ip": ["tcp:3001"]},
 
 		// Allow users in "group:example" to access "tag:example", but only from
 		// devices that are running macOS and have enabled Tailscale client auto-updating.
@@ -100,6 +102,11 @@
 		{
 			"src":    "tag:ci",
 			"accept": ["tag:boo:22"],
+		},
+		{
+			"src":    "10.11.0.2",
+			"accept": ["tag:boo:3001"],
+			"deny":   ["tag:boo:22"],
 		},
 		// Split DNS for mail.rwhq.net: luigi answers, parakarry serves.
 		{
