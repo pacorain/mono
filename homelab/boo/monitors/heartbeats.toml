@@ -1,0 +1,4 @@
+# Each Proxmox node pushes here every minute (heartbeat/). The push
+# monitors themselves are written by CI, because their tokens are secret.
+type = "group"
+name = "Nodes reporting in"

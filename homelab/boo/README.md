@@ -51,9 +51,42 @@ deploys over the tailnet on merge, like lakitu.
 | From the internet | `mx.rwhq.net` 25, 465, 587, 993 | lakitu's public ports (HAProxy answers even if parakarry is down) |
 | From the internet | `https://mail.rwhq.net/` | End to end: lakitu, the tailnet and Stalwart |
 | From the internet | `https://goomba.lab.rwhq.net/healthz` | The home internet, the port forward, NPM and goomba |
+| Nodes reporting in | A push from each Proxmox node every minute | See below |
 
 Each check runs every 60 seconds (Proxmox web UIs every 120) and alerts after
 two retries 30 seconds apart, so a blip doesn't page you.
+
+## Heartbeats from the nodes
+
+Each Proxmox node runs `heartbeat/boo-heartbeat.sh` from a systemd timer
+on the host (not in a container, so it sees the host's own card). Every
+minute it pings its peers, looks at vmbr0's physical port, and pushes to its
+push monitor on boo with a line like
+`rainbow-road: peers 4/4, eno1 1000Mb/s rx+5321;`.
+
+- **Missing push:** after two minutes with nothing, the monitor goes down.
+  The node is off, or it can't get out.
+- **Push that says down:** the node is up but sees trouble: no peers answer,
+  the card is slower than 1000 Mb/s, or it received nothing since the last
+  minute (Dec 21's fault). It alerts at once.
+
+The nodes reach boo over the tailnet, through Pyrogeddon. That still rides
+rainbow-road's Wi-Fi, the cluster's only way to the internet, so how to read
+it today:
+
+| What you see | Likely cause |
+| --- | --- |
+| One node's push stops; the others report it missing from their peers | That node |
+| Every push stops and every Lab check fails | The lab can't get out: rainbow-road, its Wi-Fi uplink, Pyrogeddon, or the home internet. Can't tell which yet |
+| Every push stops, Lab checks fail, `goomba.lab.rwhq.net` too | Same, but it includes the port forward through rainbow-road |
+| Pushes arrive but say down | The node is talking but sees a problem; the message says what |
+
+Once Peach Beach is on the home network (`192.168.5.101`, from the Dec 21
+postmortem), install Tailscale on its host so it pushes over its own home
+link. `install.sh` skips the Pyrogeddon route on any node with Tailscale.
+Then "everything stopped but Peach Beach" points at rainbow-road's uplink,
+and "Peach Beach stopped too" points at the home internet or power. That
+host will need its own grant to `tag:boo:3001` in the tailnet policy.
 
 ## Alerts
 
@@ -87,12 +120,23 @@ job's copy step and add its ID to `notification_name_list` in
    AutoKuma, which makes the monitors and the `alerts` notification.
 7. In the UI, use the `alerts` notification's Test button to check that your
    phone buzzes.
+8. On each Proxmox node, as root, run the install line with the `push_url`
+   field from that node's `boo-push-<node>` item (CI makes them on deploy):
+
+   ```sh
+   curl -fsSL https://raw.githubusercontent.com/pacorain/mono/main/homelab/boo/heartbeat/install.sh | sh -s -- '<push_url>'
+   ```
+
+   It installs the script and timer, and on nodes without Tailscale a route
+   to the tailnet through Pyrogeddon (`100.64.0.0/10 via 10.11.1.11`), like
+   parakarry's. CI never logs in to the Proxmox hosts. Re-run it to update.
 
 ## Rebuilding
 
 The monitors come back from the repo, but Uptime Kuma's history and admin
 account live on the droplet. After a rebuild, delete `boo-ssh-host-key`, make
-a new auth key, and redo steps 4 and 6 with the same login.
+a new auth key, and redo steps 4 and 6 with the same login. boo's tailnet IP
+may change, so re-run step 8 on each node with the new `push_url`.
 
 ## Not covered
 

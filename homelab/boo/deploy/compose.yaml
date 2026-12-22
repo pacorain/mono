@@ -36,14 +36,17 @@ services:
         port.notification_name_list: ["alerts"]
         http.notification_name_list: ["alerts"]
         dns.notification_name_list: ["alerts"]
+        push.notification_name_list: ["alerts"]
         ping.max_retries: 2
         port.max_retries: 2
         http.max_retries: 2
         dns.max_retries: 2
+        push.max_retries: 1
         ping.retry_interval: 30
         port.retry_interval: 30
         http.retry_interval: 30
         dns.retry_interval: 30
+        push.retry_interval: 60
     volumes:
       - /etc/boo/autokuma:/config:ro
       - /var/lib/autokuma:/data

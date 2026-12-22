@@ -1,0 +1,8 @@
+[Unit]
+Description=Push this node's heartbeat to boo (Uptime Kuma)
+After=network-online.target boo-heartbeat-route.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/boo-heartbeat

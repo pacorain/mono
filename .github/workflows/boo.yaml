@@ -27,6 +27,8 @@ jobs:
         uses: actions/checkout@v7
       - name: Check compose file
         run: KUMA_HOST=100.64.0.1 docker compose -f deploy/compose.yaml --profile autokuma config > /dev/null
+      - name: Check heartbeat scripts
+        run: shellcheck heartbeat/*.sh
       - name: Check monitors and notification templates
         shell: python
         run: |
@@ -39,6 +41,8 @@ jobs:
           for p in pathlib.Path("notifications").glob("*.json.tpl"):
               assert json.loads(p.read_text())["type"] == "notification", p
           assert pathlib.Path("notifications/${{ env.ALERTS }}.json.tpl").exists(), "ALERTS has no template"
+          nodes = [l for l in pathlib.Path("heartbeat/nodes").read_text().splitlines() if l and not l.startswith("#")]
+          assert nodes and "heartbeats" in ids, "heartbeat needs nodes and its group"
           print(f"{len(ids)} monitors OK")
 
   plan:
@@ -193,6 +197,7 @@ jobs:
               < /dev/null > /dev/null # op reads a piped stdin as an item template
             echo "First sight of boo: trusted and saved its host key."
           fi
+          echo "BOO_IP=$ip" >> "$GITHUB_ENV"
           printf '%s\n' "$known" | sed "s/^[^ ]*/boo,$ip/" > ~/.ssh/known_hosts
           ssh-keygen -lf ~/.ssh/known_hosts
           cat > ~/.ssh/config <<CONFIG
@@ -220,6 +225,22 @@ jobs:
           trap 'rm -rf "$dir"' EXIT
           cp homelab/boo/monitors/*.toml "$dir/"
           op inject -i "homelab/boo/notifications/$ALERTS.json.tpl" -o "$dir/alerts.json" > /dev/null
+          # One push monitor per node. Its URL goes in boo-push-<node> for install.sh.
+          for node in $(grep -v '^#' homelab/boo/heartbeat/nodes); do
+            item="boo-push-$node"
+            if ! op item get "$item" --vault "$VAULT" > /dev/null 2>&1; then
+              op item create --category Password --vault "$VAULT" --title "$item" \
+                --tags terraform --generate-password='32,letters,digits' < /dev/null > /dev/null
+            fi
+            token=$(op read "op://$VAULT/$item/password")
+            echo "::add-mask::$token"
+            url="http://$BOO_IP:3001/api/push/$token"
+            if [ "$(op read "op://$VAULT/$item/push_url" 2>/dev/null || true)" != "$url" ]; then
+              op item edit "$item" --vault "$VAULT" "push_url[text]=$url" < /dev/null > /dev/null
+            fi
+            printf 'type = "push"\nname = "%s"\nparent_name = "heartbeats"\npush_token = "%s"\ninterval = 120\n' \
+              "$node" "$token" > "$dir/push-$node.toml"
+          done
           # Swap the whole folder, so a deleted file deletes its monitor.
           tar -C "$dir" -cf - . | ssh boo '
             set -e
