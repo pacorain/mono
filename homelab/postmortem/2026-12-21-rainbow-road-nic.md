@@ -55,6 +55,10 @@ the reboot, or whether the reboot set it off.
   forward home traffic into the lab. When it's cut off from the lab network,
   every service is unreachable from home, even though the other four nodes
   were healthy.
+- **Tailscale likely went down too.** Tailscale couldn't reach any server
+  either. The subnet router, Pyrogeddon (10.11.1.11), is likely on
+  rainbow-road, though that isn't confirmed. If so, it's a second single point
+  of failure on the same node.
 - **No outside monitoring.** The outage was found by trying to use the lab, so
   there's no record of when it started or what failed first.
 - **NAT rules not fully saved.** The Dec 20 hand-written DNS forwards weren't
@@ -76,6 +80,9 @@ the reboot, or whether the reboot set it off.
 - [ ] Give peach-beach a home-network connection at 192.168.5.101 as a
   failover, so the lab is still reachable from home if rainbow-road drops out.
   (Austin)
+- [ ] Find which node Pyrogeddon runs on. If it's rainbow-road, move it to
+  another node, and consider a second Tailscale subnet router on a different
+  node. (Austin)
 - [ ] Set up outside monitoring with Uptime Kuma (task "Set up Uptime Kuma to
   watch the homelab", in progress). If it's practical, alert when
   rainbow-road's `eno1` RX stops increasing or its link drops to 10 Mb/s.
@@ -96,6 +103,7 @@ the reboot, or whether the reboot set it off.
 
 ## Open questions
 
+- Which node does Pyrogeddon run on?
 - When did the lab first become unreachable, and was the NIC already stuck
   before the reboot?
 - What gets the `e1000e` NIC stuck, and why does only a power pull clear it?
