@@ -1,0 +1,27 @@
+terraform {
+  required_providers {
+    digitalocean = {
+      source  = "digitalocean/digitalocean"
+      version = "~> 2.0"
+    }
+
+    onepassword = {
+      source  = "1password/onepassword"
+      version = "~> 3.3.1"
+    }
+  }
+
+  required_version = ">= 1.15"
+
+  backend "s3" {
+    key    = "lab/boo/terraform.tfstate"
+    region = "us-east-1"
+
+    # S3-native state locking, as in the other stacks.
+    use_lockfile = true
+  }
+}
+
+provider "digitalocean" {} # DIGITALOCEAN_TOKEN from .env.tpl
+
+provider "onepassword" {} # Use environment variable

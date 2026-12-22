@@ -1,0 +1,6 @@
+# The iCloud calendar connector, straight to the container.
+type = "http"
+name = "goomba (calendar connector)"
+parent_name = "lab"
+url = "http://10.11.0.69:8000/healthz"
+interval = 60

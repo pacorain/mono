@@ -1,0 +1,8 @@
+# lakitu's public port. HAProxy answers even if parakarry is down;
+# mail-web below is the end-to-end check.
+type = "port"
+name = "mx.rwhq.net submission (587)"
+parent_name = "internet"
+hostname = "mx.rwhq.net"
+port = 587
+interval = 60
