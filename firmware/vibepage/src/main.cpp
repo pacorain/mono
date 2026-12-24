@@ -4,15 +4,25 @@
  * Home Assistant watches the PagerDuty notification mailbox and publishes the
  * alert to MQTT (see automation.yaml). This firmware subscribes, wakes you up
  * with sound and haptics, and publishes an ack back when you acknowledge it.
+ *
+ * Task layout
+ *   loop()  (core 1)  UI task. The only code that touches LVGL. Blocks on the
+ *                     event queue between LVGL passes, so it sleeps when idle.
+ *   net     (core 0)  WiFi + MQTT service. See net.h.
+ *   alert   (core 1)  Sound and haptics, which block. See alert.h.
+ * Services talk to the UI task only through events (events.h).
  */
 
 #include <LilyGoLib.h>
 #include <LV_Helper.h>
 
-#include "config.h"
-#include "pager_state.h"
 #include "alert.h"
+#include "config.h"
+#include "events.h"
 #include "net.h"
+#include "page.h"
+#include "power.h"
+#include "settings.h"
 #include "ui.h"
 
 static PageItem s_current;
@@ -24,15 +34,18 @@ static bool     s_screen_asleep    = false;
 // by itself distinguish "the tap that just triggered sleep" from "new input
 // that should wake us back up" -- see sleep_screen()/wake_screen() below.
 static uint32_t s_last_activity_ms = 0;
-// Previous loop()'s lv_display_get_inactive_time() reading, used only to spot
+// Previous pass's lv_display_get_inactive_time() reading, used only to spot
 // when it drops -- i.e. genuinely new touch/rotary/keyboard input arrived.
 static uint32_t s_last_indev_idle  = 0;
 // Keyboard backlight level from before we forced it off, so a custom level
 // set via the keyboard's own side-button + B combo survives a sleep cycle.
 static uint8_t  s_kb_backlight_saved = 0;
+// What LVGL last said about its next timer, so the UI task knows how long it
+// may block on the event queue.
+static uint32_t s_lv_next_ms = 0;
 
-// Panel + backlight off. WiFi/MQTT are left running -- a page must still be
-// able to reach us and light the screen back up.
+// Panel + backlight off. WiFi/MQTT keep running on the net task -- a page
+// must still be able to reach us and light the screen back up.
 static void sleep_screen()
 {
     if (s_screen_asleep) return;
@@ -46,6 +59,11 @@ static void sleep_screen()
     instance.sleepDisplay();
     s_kb_backlight_saved = instance.kb.getBrightness();
     instance.kb.setBrightness(0);
+    // LilyGoLib polls the encoder every 2 ms on its own task, which would keep
+    // the CPU busy all night. Park it; a wheel press is spotted directly below.
+    instance.disableRotary();
+    ui::set_low_power(true);
+    power::set_screen_on(false);
 }
 
 static void wake_screen()
@@ -53,6 +71,9 @@ static void wake_screen()
     if (!s_screen_asleep) return;
     s_screen_asleep = false;
     s_last_activity_ms = millis();
+    power::set_screen_on(true);
+    ui::set_low_power(false);
+    instance.enableRotary();
     instance.wakeupDisplay();
     instance.setBrightness(DEVICE_MAX_BRIGHTNESS_LEVEL);
     instance.kb.setBrightness(s_kb_backlight_saved);
@@ -66,10 +87,10 @@ static void on_shutdown()
 {
     Serial.println("[app] shutting down");
     net::prepare_shutdown();
-    instance.ppm.shutdown();
-    // Falls through only if USB power kept the system alive (shutdown() is a
-    // no-op on battery-only disconnect while VBUS is present).
-    Serial.println("[app] shutdown had no effect -- USB power is connected");
+    if (!instance.shutdown()) {
+        // Refused while VBUS is present: ship mode can't cut a USB-powered system.
+        Serial.println("[app] shutdown had no effect -- USB power is connected");
+    }
 }
 
 static void on_ack()
@@ -84,14 +105,16 @@ static void on_ack()
     net::publish_ack(s_current);
 }
 
-static void on_page(const PageItem &page, bool is_new, bool already_acked)
+static void on_page(const PageItem &page)
 {
+    PageClass c = page_classify(page.hash, settings::last_alerted_hash(),
+                                settings::acked_hash());
     s_current = page;
-    s_current.acked = already_acked;
+    s_current.acked = c.already_acked;
 
-    ui::show_page(s_current, already_acked);
+    ui::show_page(s_current, c.already_acked);
 
-    if (!is_new) {
+    if (!c.is_new) {
         // Retained replay of something we have already handled. Show it, but
         // do not make noise -- otherwise every reconnect and reboot re-alerts.
         Serial.printf("[app] page #%s replayed (quiet)\n", page.id);
@@ -105,75 +128,120 @@ static void on_page(const PageItem &page, bool is_new, bool already_acked)
     alert::start_nagging();
 }
 
-static void on_config_changed()
+static void on_config(const events::Event &ev)
 {
+    if (ev.config.has_silent) settings::set_silent(ev.config.silent);
+    if (ev.config.has_volume) settings::set_volume(ev.config.volume);
     ui::refresh_sound();
+}
+
+static void dispatch(const events::Event &ev)
+{
+    switch (ev.type) {
+    case events::EV_PAGE:
+        if (ev.page) {
+            on_page(*ev.page);
+            delete ev.page;
+        }
+        break;
+    case events::EV_CONFIG:
+        on_config(ev);
+        break;
+    case events::EV_NET_STATUS:
+        ui::set_net_status(ev.net.wifi, ev.net.mqtt);
+        break;
+    }
+}
+
+static void poll_battery()
+{
+    if (!instance.gauge.refresh()) return;
+    bool usb = instance.pmic.charger().getStatus().vbusPresent;
+    ui::set_battery_status(instance.gauge.getStateOfCharge(),
+                           instance.pmic.charger().isCharging());
+    power::set_usb_power(usb);
+}
+
+static LilyGoDeviceInitOptions init_options()
+{
+    LilyGoDeviceInitOptions opts = instance.getDefaultInitOptions();
+    // Hardware vibepage doesn't use. Skipping the drivers also skips their
+    // background work (the GPS probe task, the BHI260 firmware upload, USB
+    // mass storage); power::begin() then cuts their rails.
+    opts.initGps    = false;
+    opts.initNfc    = false;
+    opts.initSensor = false;
+    opts.initSd     = false;
+    opts.initFatfs  = false;
+    opts.initRadio  = false;   // MeshCore brings this back in a later stage
+    return opts;
 }
 
 void setup()
 {
     Serial.begin(115200);
 
-    instance.begin();
+    instance.begin(init_options());
+    power::begin();
     beginLvglHelper(instance);
     instance.setBrightness(DEVICE_MAX_BRIGHTNESS_LEVEL);
 
     settings::begin();
+    events::begin();
     alert::begin();
     ui::begin(on_ack, sleep_screen, on_shutdown);
-    net::begin(on_page, on_config_changed);
+    net::begin();
 
-    if (instance.gauge.refresh()) {
-        ui::set_battery_status(instance.gauge.getStateOfCharge(), instance.ppm.isCharging());
-    }
-
+    poll_battery();
     s_last_activity_ms = millis();
 
     Serial.println("[app] vibepage ready");
 }
 
+// Runs as the UI task. Each pass: block until an event arrives or LVGL needs
+// servicing, handle what came in, then let LVGL draw and read input.
 void loop()
 {
-    static bool last_wifi = false, last_mqtt = false;
     static uint32_t last_batt_poll_ms = 0;
 
-    instance.loop();   // services RTC / sensor IRQ events
-    net::loop();
-    alert::tick();
+    uint32_t cap  = s_screen_asleep ? UI_MAX_WAIT_ASLEEP_MS : UI_MAX_WAIT_AWAKE_MS;
+    uint32_t wait = s_lv_next_ms < cap ? s_lv_next_ms : cap;
 
-    bool w = net::wifi_up(), m = net::mqtt_up();
-    if (w != last_wifi || m != last_mqtt) {
-        last_wifi = w;
-        last_mqtt = m;
-        ui::set_net_status(w, m);
+    events::Event ev;
+    if (events::wait(ev, wait)) {
+        do { dispatch(ev); } while (events::wait(ev, 0));
     }
 
-    // Fuel gauge reads are an I2C round trip -- too slow to do every
-    // iteration of this loop, and charge level does not move fast enough to
-    // need it anyway.
+    instance.loop();   // services RTC / sensor IRQ events and the fuel gauge
+    alert::tick();
+
+    // Fuel gauge reads are an I2C round trip -- too slow to do every pass,
+    // and charge level does not move fast enough to need it anyway.
     if (millis() - last_batt_poll_ms >= BATTERY_POLL_MS) {
         last_batt_poll_ms = millis();
-        if (instance.gauge.refresh()) {
-            ui::set_battery_status(instance.gauge.getStateOfCharge(), instance.ppm.isCharging());
-        }
+        poll_battery();
     }
 
     // A drop in lv_display_get_inactive_time() means genuinely new touch,
-    // rotary or keyboard input arrived since the last iteration.
+    // rotary or keyboard input arrived since the last pass.
     uint32_t indev_idle = lv_display_get_inactive_time(nullptr);
     bool     fresh_input = indev_idle < s_last_indev_idle;
     s_last_indev_idle = indev_idle;
     if (fresh_input) s_last_activity_ms = millis();
 
+    // With the screen off the encoder task is parked, so look at the wheel
+    // button directly. Rotation alone doesn't wake the screen; a press or any
+    // key does.
+    bool wheel_pressed = s_screen_asleep && digitalRead(ROTARY_C) == LOW;
+
     if (!s_screen_asleep && millis() - s_last_activity_ms >= SCREEN_IDLE_TIMEOUT_MS) {
         sleep_screen();
-    } else if (s_screen_asleep && fresh_input) {
+    } else if (s_screen_asleep && (fresh_input || wheel_pressed)) {
         wake_screen();
         // This same press woke us -- don't also let its eventual release
         // click through to whatever control it lands on.
         ui::suppress_next_click();
     }
 
-    lv_timer_handler();
-    delay(2);
+    s_lv_next_ms = lv_timer_handler();
 }

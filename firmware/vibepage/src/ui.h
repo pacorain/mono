@@ -1,6 +1,6 @@
 #pragma once
 
-#include "pager_state.h"
+#include "page.h"
 
 namespace ui {
 
@@ -22,6 +22,10 @@ void show_idle();
 void set_net_status(bool wifi_up, bool mqtt_up);
 void set_battery_status(int percent, bool charging);
 void refresh_sound();
+
+// Screen off: pause display refresh and poll input slowly, so the UI task can
+// stay blocked most of the time. Screen on: restore both.
+void set_low_power(bool low);
 
 // Whatever control is focused/touched next ignores its click. Call this when
 // waking the screen from an input press, so the same press that woke the

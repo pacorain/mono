@@ -4,6 +4,8 @@
 #include <LV_Helper.h>
 
 #include "alert.h"
+#include "config.h"
+#include "settings.h"
 
 namespace ui {
 
@@ -288,6 +290,23 @@ void set_battery_status(int percent, bool charging)
     }
     lv_label_set_text_fmt(s_batt_lbl, "%s %d%%", icon, percent);
     lv_obj_set_style_text_color(s_batt_lbl, (!charging && percent <= 10) ? COL_ALERT : COL_MUTED, 0);
+}
+
+void set_low_power(bool low)
+{
+    lv_display_t *disp = lv_display_get_default();
+    lv_timer_t *refr = disp ? lv_display_get_refr_timer(disp) : nullptr;
+    if (refr) {
+        if (low) lv_timer_pause(refr);
+        else     lv_timer_resume(refr);
+    }
+
+    // Input devices (encoder, keyboard): LVGL creates their read timers at
+    // LV_DEF_REFR_PERIOD, which is what they go back to.
+    for (lv_indev_t *in = lv_indev_get_next(nullptr); in; in = lv_indev_get_next(in)) {
+        lv_timer_t *t = lv_indev_get_read_timer(in);
+        if (t) lv_timer_set_period(t, low ? UI_INDEV_PERIOD_ASLEEP_MS : LV_DEF_REFR_PERIOD);
+    }
 }
 
 void refresh_sound()

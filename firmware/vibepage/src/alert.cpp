@@ -7,7 +7,8 @@
 #include <math.h>
 
 #include "config.h"
-#include "pager_state.h"
+#include "power.h"
+#include "settings.h"
 
 namespace alert {
 
@@ -40,7 +41,10 @@ static Rendered s_ack_tone;
 static Rendered s_vol_tone;
 
 static QueueHandle_t s_queue = nullptr;
-static bool s_codec_open = false;
+
+// Amplifier power-up settle time and DMA drain time around each tone.
+static const uint32_t AMP_SETTLE_MS = 5;
+static const uint32_t AMP_TAIL_MS   = 60;
 
 // Render a tone pattern to 16-bit mono PCM. Each tone gets a short
 // attack/release ramp so the speaker doesn't click on every edge.
@@ -83,19 +87,26 @@ static void play(const Rendered &r)
 {
     if (!r.pcm || r.samples == 0) return;
 
-    if (!s_codec_open) {
-        int rc = instance.codec.open(BITS, CHANNELS, SAMPLE_RATE);
-        if (rc != 0) {
-            Serial.printf("[alert] codec.open failed: %d\n", rc);
-            return;
-        }
-        s_codec_open = true;
+    // Open the codec and power the amplifier only for the length of the tone.
+    // Left on, the amp draws current all day, and an open I2S channel holds a
+    // power-management lock that keeps the chip out of light sleep.
+    int rc = instance.codec.open(BITS, CHANNELS, SAMPLE_RATE);
+    if (rc != 0) {
+        Serial.printf("[alert] codec.open failed: %d\n", rc);
+        return;
     }
 
     instance.powerControl(POWER_SPEAK, true);
+    vTaskDelay(pdMS_TO_TICKS(AMP_SETTLE_MS));
     instance.codec.setVolume(settings::volume());
-    int rc = instance.codec.write((uint8_t *)r.pcm, r.samples * sizeof(int16_t));
+    rc = instance.codec.write((uint8_t *)r.pcm, r.samples * sizeof(int16_t));
     if (rc != 0) Serial.printf("[alert] codec.write failed: %d\n", rc);
+
+    // write() returns once the last samples are queued for DMA; let them play
+    // out before cutting the amp, or the tail of the tone is clipped.
+    vTaskDelay(pdMS_TO_TICKS(AMP_TAIL_MS));
+    instance.powerControl(POWER_SPEAK, false);
+    instance.codec.close();
 }
 
 static void buzz(uint8_t effect, uint8_t times)
@@ -113,6 +124,10 @@ static void alert_task(void *)
     uint8_t id;
     for (;;) {
         if (xQueueReceive(s_queue, &id, portMAX_DELAY) != pdTRUE) continue;
+
+        // Keep the chip out of light sleep while I2S and the haptic driver
+        // are mid-pattern. A no-op on builds without power management.
+        power::AwakeHold hold;
 
         if (id == SND_PAGE) {
             // A silenced pager still buzzes -- silent mode mutes sound only.
