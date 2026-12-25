@@ -23,6 +23,9 @@ void set_net_status(bool wifi_up, bool mqtt_up);
 void set_battery_status(int percent, bool charging);
 void refresh_sound();
 
+// Show a short message over whatever is on screen for a few seconds.
+void flash_message(const char *text);
+
 // Screen off: pause display refresh and poll input slowly, so the UI task can
 // stay blocked most of the time. Screen on: restore both.
 void set_low_power(bool low);

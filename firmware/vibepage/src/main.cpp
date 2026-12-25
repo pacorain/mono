@@ -85,12 +85,16 @@ static void wake_screen()
 // there is no wake-side code needed here.
 static void on_shutdown()
 {
+    // Ship mode can't cut a USB-powered system, so check before saying
+    // goodbye to the broker -- otherwise we'd drop off WiFi and stay on.
+    if (instance.pmic.charger().getStatus().vbusPresent) {
+        Serial.println("[app] power-off refused: USB power is connected");
+        ui::flash_message("Unplug USB to power off");
+        return;
+    }
     Serial.println("[app] shutting down");
     net::prepare_shutdown();
-    if (!instance.shutdown()) {
-        // Refused while VBUS is present: ship mode can't cut a USB-powered system.
-        Serial.println("[app] shutdown had no effect -- USB power is connected");
-    }
+    instance.shutdown();
 }
 
 static void on_ack()

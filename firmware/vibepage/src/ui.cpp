@@ -292,6 +292,34 @@ void set_battery_status(int percent, bool charging)
     lv_obj_set_style_text_color(s_batt_lbl, (!charging && percent <= 10) ? COL_ALERT : COL_MUTED, 0);
 }
 
+void flash_message(const char *text)
+{
+    static lv_obj_t   *s_msg       = nullptr;
+    static lv_timer_t *s_msg_timer = nullptr;
+
+    if (!s_msg) {
+        s_msg = lv_label_create(lv_layer_top());
+        lv_obj_set_style_bg_color(s_msg, COL_PANEL, 0);
+        lv_obj_set_style_bg_opa(s_msg, LV_OPA_COVER, 0);
+        lv_obj_set_style_text_color(s_msg, COL_TEXT, 0);
+        lv_obj_set_style_text_font(s_msg, &lv_font_montserrat_16, 0);
+        lv_obj_set_style_pad_all(s_msg, 10, 0);
+        lv_obj_set_style_radius(s_msg, 6, 0);
+        lv_obj_set_style_border_width(s_msg, 2, 0);
+        lv_obj_set_style_border_color(s_msg, COL_MUTED, 0);
+        lv_obj_align(s_msg, LV_ALIGN_CENTER, 0, 0);
+    }
+    lv_label_set_text(s_msg, text);
+    lv_obj_remove_flag(s_msg, LV_OBJ_FLAG_HIDDEN);
+
+    if (s_msg_timer) lv_timer_delete(s_msg_timer);
+    s_msg_timer = lv_timer_create([](lv_timer_t *) {
+        lv_obj_add_flag(s_msg, LV_OBJ_FLAG_HIDDEN);
+        s_msg_timer = nullptr;
+    }, 3000, nullptr);
+    lv_timer_set_repeat_count(s_msg_timer, 1);
+}
+
 void set_low_power(bool low)
 {
     lv_display_t *disp = lv_display_get_default();
