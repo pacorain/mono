@@ -5,6 +5,11 @@
  * alert to MQTT (see automation.yaml). This firmware subscribes, wakes you up
  * with sound and haptics, and publishes an ack back when you acknowledge it.
  *
+ * The screen belongs to the shell (shell.h): a home screen with a tile per
+ * app, a wheel-hold command layer for jumping between them, banners, and
+ * takeovers -- a page takes the screen from whatever you were doing and hands
+ * it back after the ack.
+ *
  * Task layout
  *   loop()  (core 1)  UI task. The only code that touches LVGL. Blocks on the
  *                     event queue between LVGL passes, so it sleeps when idle.
@@ -17,13 +22,25 @@
 #include <LV_Helper.h>
 
 #include "alert.h"
+#include "app_pager.h"
+#include "app_stubs.h"
 #include "config.h"
 #include "events.h"
 #include "net.h"
 #include "page.h"
 #include "power.h"
 #include "settings.h"
-#include "ui.h"
+#include "shell.h"
+#include "statusbar.h"
+
+static void sleep_screen();
+static void on_ack();
+static void on_shutdown();
+
+static PagerApp     s_pager(on_ack, sleep_screen);
+static MeshStubApp  s_mesh;
+static TimerStubApp s_timer;
+static HomeStubApp  s_home;
 
 static PageItem s_current;
 static bool     s_screen_asleep    = false;
@@ -62,7 +79,7 @@ static void sleep_screen()
     // LilyGoLib polls the encoder every 2 ms on its own task, which would keep
     // the CPU busy all night. Park it; a wheel press is spotted directly below.
     instance.disableRotary();
-    ui::set_low_power(true);
+    shell::set_low_power(true);
     power::set_screen_on(false);
 }
 
@@ -72,7 +89,7 @@ static void wake_screen()
     s_screen_asleep = false;
     s_last_activity_ms = millis();
     power::set_screen_on(true);
-    ui::set_low_power(false);
+    shell::set_low_power(false);
     instance.enableRotary();
     instance.wakeupDisplay();
     instance.setBrightness(DEVICE_MAX_BRIGHTNESS_LEVEL);
@@ -89,7 +106,7 @@ static void on_shutdown()
     // goodbye to the broker -- otherwise we'd drop off WiFi and stay on.
     if (instance.pmic.charger().getStatus().vbusPresent) {
         Serial.println("[app] power-off refused: USB power is connected");
-        ui::flash_message("Unplug USB to power off");
+        shell::flash_message("Unplug USB to power off");
         return;
     }
     Serial.println("[app] shutting down");
@@ -104,9 +121,13 @@ static void on_ack()
     s_current.acked = true;
     settings::mark_acked(s_current.hash);
     alert::stop_nagging();
-    ui::set_acked();
+    s_pager.set_acked();
+    shell::set_page_unacked(false);
     alert::ack_blip();
     net::publish_ack(s_current);
+    // Show ACKNOWLEDGED for a moment, then hand the screen back to whatever
+    // the page interrupted (your draft, the timer...).
+    shell::finish_takeover(APP_PAGER, ACK_RETURN_DELAY_MS);
 }
 
 static void on_page(const PageItem &page)
@@ -116,7 +137,8 @@ static void on_page(const PageItem &page)
     s_current = page;
     s_current.acked = c.already_acked;
 
-    ui::show_page(s_current, c.already_acked);
+    s_pager.show_page(s_current, c.already_acked);
+    shell::set_page_unacked(!c.already_acked);
 
     if (!c.is_new) {
         // Retained replay of something we have already handled. Show it, but
@@ -128,6 +150,7 @@ static void on_page(const PageItem &page)
     Serial.printf("[app] NEW page #%s: %s\n", page.id, page.subject);
     settings::mark_alerted(page.hash);
     wake_screen();
+    shell::notify(NOTICE_PAGE, page.hash, page.subject);
     alert::page_alert();
     alert::start_nagging();
 }
@@ -136,7 +159,7 @@ static void on_config(const events::Event &ev)
 {
     if (ev.config.has_silent) settings::set_silent(ev.config.silent);
     if (ev.config.has_volume) settings::set_volume(ev.config.volume);
-    ui::refresh_sound();
+    statusbar::refresh_sound();
 }
 
 static void dispatch(const events::Event &ev)
@@ -152,7 +175,7 @@ static void dispatch(const events::Event &ev)
         on_config(ev);
         break;
     case events::EV_NET_STATUS:
-        ui::set_net_status(ev.net.wifi, ev.net.mqtt);
+        statusbar::set_net(ev.net.wifi, ev.net.mqtt);
         break;
     }
 }
@@ -161,7 +184,7 @@ static void poll_battery()
 {
     if (!instance.gauge.refresh()) return;
     bool usb = instance.pmic.charger().getStatus().vbusPresent;
-    ui::set_battery_status(instance.gauge.getStateOfCharge(),
+    statusbar::set_battery(instance.gauge.getStateOfCharge(),
                            instance.pmic.charger().isCharging());
     power::set_usb_power(usb);
 }
@@ -193,7 +216,8 @@ void setup()
     settings::begin();
     events::begin();
     alert::begin();
-    ui::begin(on_ack, sleep_screen, on_shutdown);
+    App *const apps[] = {&s_pager, &s_mesh, &s_timer, &s_home};
+    shell::begin(apps, sizeof(apps) / sizeof(apps[0]), on_shutdown);
     net::begin();
 
     poll_battery();
@@ -244,8 +268,10 @@ void loop()
         wake_screen();
         // This same press woke us -- don't also let its eventual release
         // click through to whatever control it lands on.
-        ui::suppress_next_click();
+        shell::suppress_next_click();
     }
+
+    if (!s_screen_asleep) shell::tick();
 
     s_lv_next_ms = lv_timer_handler();
 }

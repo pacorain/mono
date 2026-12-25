@@ -100,8 +100,9 @@ compile without knowing which one is fitted.
 
 ## Tests
 
-The pure logic (payload parsing, the FNV-1a hash, and the "is this page new?"
-decision) builds and runs on your computer, no board needed:
+The pure logic (payload parsing, the FNV-1a hash, the "is this page new?"
+decision, and the rules for who gets the screen) builds and runs on your
+computer, no board needed:
 
 ```bash
 pio test -e native
@@ -129,7 +130,10 @@ services on the same event queue.
 | `net.*` | WiFi + MQTT service task |
 | `alert.*` | Tones and haptics task, re-alert timer |
 | `power.*` | Power rails, CPU clock, optional light sleep |
-| `ui.*` | The LVGL screen |
+| `router.*` | Who gets the screen: takeover vs banner, return stack, banner queue (host-testable) |
+| `shell.*` | Home screen, app switching, command layer, banners |
+| `statusbar.*` | The status strip on LVGL's top layer |
+| `app.h`, `app_*.cpp` | One class per app; each owns a screen and focus group |
 
 ## Power
 
@@ -174,14 +178,53 @@ op inject -i src/secrets.h.tpl -o src/secrets.h
 
 ## Using it
 
+The pager boots to a **home screen** with a tile for each app: Pager, Mesh,
+Timer and Home. Turn the wheel (or use the arrow keys) to pick one and press
+the wheel (or `ENTER`) to open it. A tile turns red when its app needs you,
+such as an unacked page.
+
+**Hold the wheel down** anywhere to open the command layer:
+
+| Key | Action |
+| --- | --- |
+| `P` / `M` / `T` / `H` | Jump to Pager / Mesh / Timer / Home |
+| `Space` | Back to the home screen |
+| `ENTER` | Open the newest banner's app |
+| `Backspace` | Dismiss the newest banner |
+| `O`, then `ENTER` | Power off (on battery; on USB it says to unplug first) |
+| Wheel press, any other key | Close |
+
+The keyboard has no Alt key, and orange+letter already types digits and
+symbols, so the command layer hangs off the wheel, which never types.
+
+**Who gets the screen:**
+
+- A page always takes over and alarms. Whatever you were doing stays as it
+  was, a half-typed message included, and comes back about 1.5 s after you
+  ack. While a page waits unacked behind another app, the status bar shows a
+  red **PAGE**.
+- The end of a pomodoro takes over too, unless a page is unacked; then it waits
+  as a banner.
+- Everything else (mesh DMs, smart home notices) slides in as a banner under
+  the status bar for a few seconds. A short wheel press while it shows opens
+  its app; afterwards the command layer can still open or dismiss it.
+
+The rules live in `router.*` and are unit-tested (`pio test -e native`).
+
+On the Pager screen:
+
 | Control | Action |
 | --- | --- |
-| Encoder rotate / arrow keys | Move focus between footer buttons |
-| Encoder press / `ENTER` | Activate focused button |
-| Any key / encoder press (screen off) | Wake the screen |
 | **ACK** | Acknowledge the page, stop the nagging, publish the ack |
 | Volume −/＋ | Adjust volume in steps of 10 |
 | Mute | Toggle silent mode |
+| ⏻ | Screen off |
+| Any key / wheel press (screen off) | Wake the screen |
+
+Mesh, Timer and Home are placeholders until stages 5, 3 and 4. Mesh has a
+compose box so you can try the page-over-draft rule now. Building with
+`-D VIBEPAGE_DEMO_NOTICES` adds two command-layer keys for testing: `D` fakes a
+mesh DM banner and `E` fakes a timer end.
 
 Volume and silent mode persist across reboots and can also be set remotely by
 publishing to the config topic — so Home Assistant can silence the pager

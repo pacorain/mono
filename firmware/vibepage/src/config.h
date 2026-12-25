@@ -98,3 +98,20 @@
 // (see "Power" in the README), DFS ranges between these clocks.
 #define PM_MAX_CPU_MHZ           160
 #define PM_MIN_CPU_MHZ            40
+
+// ---------------------------------------------------------------------------
+// Shell: moving between apps
+// ---------------------------------------------------------------------------
+// Holding the wheel down this long opens the command layer.
+#define CMD_HOLD_MS               600UL
+// The command layer closes itself after this long with no input.
+#define CMD_IDLE_CLOSE_MS       10000UL
+// How long a banner stays on screen before it tucks away (it can still be
+// opened or dismissed from the command layer afterwards).
+#define BANNER_SHOW_MS           6000UL
+// After a press wakes the screen, the click it would also cause is swallowed
+// if it lands within this window.
+#define SUPPRESS_CLICK_WINDOW_MS  800UL
+// How long the pager shows ACKNOWLEDGED before going back to what you were
+// doing when the page took over.
+#define ACK_RETURN_DELAY_MS      1500UL
