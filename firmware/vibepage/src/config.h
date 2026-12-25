@@ -104,6 +104,8 @@
 // ---------------------------------------------------------------------------
 // Holding the wheel down this long opens the command layer.
 #define CMD_HOLD_MS               600UL
+// The command layer closes itself after this long with no input.
+#define CMD_IDLE_CLOSE_MS       10000UL
 // How long a banner stays on screen before it tucks away (it can still be
 // opened or dismissed from the command layer afterwards).
 #define BANNER_SHOW_MS           6000UL

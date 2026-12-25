@@ -40,6 +40,7 @@ static lv_group_t *s_cmd_group   = nullptr;
 static bool        s_cmd_open    = false;
 static bool        s_cmd_ignore_click = false;
 static bool        s_cmd_confirm_off  = false;
+static uint32_t    s_cmd_last_input_ms = 0;
 
 // Banner.
 static lv_obj_t   *s_banner       = nullptr;
@@ -214,6 +215,9 @@ static void show_banner(const char *text)
 {
     lv_label_set_text(s_banner_lbl, text);
     lv_obj_remove_flag(s_banner, LV_OBJ_FLAG_HIDDEN);
+    // LVGL never gives focus to a hidden object, and the banner was hidden
+    // when it joined its group, so focus it now or the wheel goes nowhere.
+    lv_group_focus_obj(s_banner);
     s_banner_visible = true;
     s_banner_until = millis() + BANNER_SHOW_MS;
     route_inputs();
@@ -306,6 +310,11 @@ static void open_cmd()
     hide_banner();
     update_cmd_hint();
     lv_obj_remove_flag(s_cmd_panel, LV_OBJ_FLAG_HIDDEN);
+    // LVGL never gives focus to a hidden object, and the panel was hidden when
+    // it joined its group. Without this every key and wheel press went to a
+    // group with nothing focused, and the pager looked frozen.
+    lv_group_focus_obj(s_cmd_panel);
+    s_cmd_last_input_ms = millis();
     // Drop whatever the wheel was pressing in the app underneath.
     if (s_enc) lv_indev_reset(s_enc, nullptr);
     route_inputs();
@@ -378,6 +387,7 @@ static void cmd_key(uint32_t key)
 static void cmd_event(lv_event_t *e)
 {
     lv_event_code_t code = lv_event_get_code(e);
+    s_cmd_last_input_ms = millis();
     if (code == LV_EVENT_KEY) {
         cmd_key(lv_event_get_key(e));
         return;
@@ -445,6 +455,10 @@ void tick()
     if (s_cmd_ignore_click && !down && now - s_wheel_up_ms > 300) s_cmd_ignore_click = false;
 
     if (s_banner_visible && (int32_t)(now - s_banner_until) >= 0) hide_banner();
+
+    // Never leave the command layer holding the keyboard and wheel: if
+    // nothing happens for a while, close it.
+    if (s_cmd_open && !down && now - s_cmd_last_input_ms >= CMD_IDLE_CLOSE_MS) close_cmd();
 }
 
 // --- Misc -------------------------------------------------------------------
