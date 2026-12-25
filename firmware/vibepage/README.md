@@ -95,7 +95,73 @@ See [Secrets](#secrets) below for the 1Password items that fills in.
 **Check your radio module.** `platformio.ini` defines
 `-DARDUINO_LILYGO_LORA_SX1262`. If your board has a different RF module, change
 it to `_SX1280`, `_CC1101`, `_LR1121` or `_SI4432`. vibepage never uses the
-radio, but LilyGoLib won't compile without knowing which one is fitted.
+radio yet (its power rail is switched off at boot), but LilyGoLib won't
+compile without knowing which one is fitted.
+
+## Tests
+
+The pure logic (payload parsing, the FNV-1a hash, and the "is this page new?"
+decision) builds and runs on your computer, no board needed:
+
+```bash
+pio test -e native
+```
+
+## How the firmware is laid out
+
+| Task | Core | Job |
+| --- | --- | --- |
+| `loop()` (UI task) | 1 | The only code that touches LVGL or the screen. Blocks on the event queue between LVGL passes. |
+| `net` | 0 | Owns WiFi and the MQTT client. A slow broker connect stalls only this task. |
+| `alert` | 1 | Sound and haptics, which block for the length of a pattern. |
+
+Background services post small events (`events.h`) to the UI task; the UI task
+sends acks and the shutdown request back to `net` through its own command
+queue. Nothing but the UI task calls LVGL, and nothing but `net` calls WiFi or
+PubSubClient. Later apps (MeshCore, the pomodoro timer, Home) join as more
+services on the same event queue.
+
+| File | What it holds |
+| --- | --- |
+| `page.*` | Page parsing, hashing, the new/replay/acked decision (host-testable) |
+| `settings.*` | NVS-backed settings and dedup markers, behind one mutex |
+| `events.*` | The service-to-UI event queue |
+| `net.*` | WiFi + MQTT service task |
+| `alert.*` | Tones and haptics task, re-alert timer |
+| `power.*` | Power rails, CPU clock, optional light sleep |
+| `ui.*` | The LVGL screen |
+
+## Power
+
+LilyGoLib's `begin()` switches on every peripheral rail. vibepage skips the
+drivers it doesn't use (GPS, NFC, motion sensor, SD card, USB mass storage,
+LoRa radio) and `power::begin()` cuts their rails. The speaker amplifier and
+the audio codec are powered only while a tone plays.
+
+With the screen off:
+
+- the CPU drops from 160 MHz to 80 MHz (the lowest WiFi allows);
+- LVGL stops redrawing and polls the keyboard every 100 ms instead of ~33 ms;
+- LilyGoLib's encoder task, which otherwise polls every 2 ms, is parked. The
+  screen wakes on a key or a **press** of the wheel; turning it alone doesn't.
+
+WiFi uses modem sleep between DTIM beacons, and pages are still pushed: the
+net task reads the socket at least every 100 ms (`NET_POLL_MS`).
+
+**Automatic light sleep** needs ESP-IDF power management and tickless idle,
+which the stock arduino-esp32 libraries are built without. `power.cpp` already
+uses them when the build has them (DFS between 40 and 160 MHz, light sleep
+while on battery, held off on USB so the serial console keeps working). To try
+it, rebuild the framework with pioarduino's `custom_sdkconfig` (slow on the
+first build):
+
+```ini
+custom_sdkconfig =
+    CONFIG_PM_ENABLE=y
+    CONFIG_FREERTOS_USE_TICKLESS_IDLE=y
+```
+
+That path compiles, but hasn't been built as a full firmware or run.
 
 ## Secrets
 
@@ -112,6 +178,7 @@ op inject -i src/secrets.h.tpl -o src/secrets.h
 | --- | --- |
 | Encoder rotate / arrow keys | Move focus between footer buttons |
 | Encoder press / `ENTER` | Activate focused button |
+| Any key / encoder press (screen off) | Wake the screen |
 | **ACK** | Acknowledge the page, stop the nagging, publish the ack |
 | Volume −/＋ | Adjust volume in steps of 10 |
 | Mute | Toggle silent mode |
@@ -128,14 +195,15 @@ minutes (`REALERT_TIMEOUT_MS`), then goes quiet but stays on screen.
 
 ## Known limitations
 
-- PubSubClient publishes at QoS 0 only, so the ack is fire-and-forget. It is
-  sent only if the broker is connected at the time; there is no offline queue.
+- PubSubClient publishes at QoS 0 only. An ack is persisted in NVS first and
+  re-sent on the next connect if the broker was down, but once published it
+  is fire-and-forget.
 - Inbound messages larger than `MQTT_BUFFER_SIZE` (4 KB) are dropped by
   PubSubClient *silently*. Bodies are truncated to `PAGE_BODY_MAX` for display.
-- `lvgl`, `RadioLib`, `XPowersLib` and `SensorLib` versions are left to
-  `LilyGoLib/library.json` rather than pinned here; pinning different versions
-  installs a second copy of each alongside. `platformio.ini` lists only the
-  dependencies LilyGoLib needs but fails to declare.
+- Library versions LilyGoLib declares (lvgl, RadioLib, SensorLib, the NFC
+  stack and friends) are left to `LilyGoLib/library.json` rather than pinned
+  here; pinning different versions installs a second copy of each alongside.
+  `platformio.ini` lists only what LilyGoLib needs but fails to declare.
 - The build is verified to compile only. It has not been run on hardware.
 
 ## Behaviour on reboot with an outstanding page

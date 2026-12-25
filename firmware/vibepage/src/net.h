@@ -1,27 +1,34 @@
 #pragma once
 
-#include "pager_state.h"
+#include "page.h"
+
+// WiFi + MQTT, run as a background service on its own FreeRTOS task.
+//
+// The net task owns the WiFi stack and the PubSubClient connection outright:
+// nothing else calls into either. Inbound pages and config arrive at the UI
+// task as events (see events.h); the UI task sends requests back through the
+// small command queue behind publish_ack() and prepare_shutdown(). A broker
+// connect that blocks for a few seconds now stalls only this task, never the
+// screen.
 
 namespace net {
 
-// `is_new` is false when the broker is merely replaying its retained copy of a
-// page we have already alerted on -- render it, but stay quiet.
-typedef void (*page_cb_t)(const PageItem &page, bool is_new, bool already_acked);
-typedef void (*config_cb_t)(void);
+// Starts the net task. Call after settings::begin() and events::begin().
+void begin();
 
-void begin(page_cb_t on_page, config_cb_t on_config);
-void loop();
-
+// Connection state as last seen by the net task. Safe from any task.
 bool wifi_up();
 bool mqtt_up();
 
-// Tell Home Assistant we're going offline and drop the connection cleanly,
-// rather than waiting for it to notice via the last-will timeout. Call this
-// right before a true power-off.
-void prepare_shutdown();
-
 // Publishes the ack, carrying the payload hash so Home Assistant can correlate
-// it with the page that produced it.
+// it with the page that produced it. The intent is persisted (see
+// settings::set_pending_ack) before this returns, so an ack made while the
+// broker is down is flushed on the next connect.
 void publish_ack(const PageItem &page);
+
+// Tell Home Assistant we're going offline and drop the connection cleanly,
+// rather than waiting for it to notice via the last-will timeout. Blocks for
+// up to NET_SHUTDOWN_WAIT_MS. Call this right before a true power-off.
+void prepare_shutdown();
 
 } // namespace net

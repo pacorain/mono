@@ -62,3 +62,39 @@
 #define MQTT_RETRY_MS           5000UL
 #define MQTT_RETRY_MAX_MS      30000UL
 #define MQTT_SOCKET_TIMEOUT_S        2
+
+// ---------------------------------------------------------------------------
+// Tasks and event flow
+// ---------------------------------------------------------------------------
+// Background services (WiFi + MQTT today, more apps later) run on their own
+// FreeRTOS tasks and talk to the UI task only through the event queue. The UI
+// task (Arduino loop(), core 1) is the only one that touches LVGL.
+#define EVENT_QUEUE_LEN          16
+// The net task wakes at least this often to service the MQTT socket. It is
+// the worst-case added latency for an inbound page.
+#define NET_POLL_MS             100UL
+#define NET_TASK_STACK          8192
+#define NET_TASK_PRIORITY          2
+#define NET_TASK_CORE              0
+// How long prepare_shutdown() waits for the net task to say goodbye.
+#define NET_SHUTDOWN_WAIT_MS   2000UL
+
+// Longest the UI task blocks waiting for an event between LVGL passes. With
+// the screen on this keeps input snappy; with it off the device mostly sleeps
+// and only checks for a wake press this often.
+#define UI_MAX_WAIT_AWAKE_MS      30UL
+#define UI_MAX_WAIT_ASLEEP_MS    100UL
+// LVGL input polling period while the screen is off (default is ~33 ms).
+#define UI_INDEV_PERIOD_ASLEEP_MS 100UL
+
+// ---------------------------------------------------------------------------
+// Power
+// ---------------------------------------------------------------------------
+// CPU clock with the screen on / off. WiFi needs at least 80 MHz.
+#define CPU_MHZ_AWAKE            160
+#define CPU_MHZ_ASLEEP            80
+// Automatic light sleep needs CONFIG_PM_ENABLE and tickless idle, which the
+// stock arduino-esp32 libraries are built without. When the build has them
+// (see "Power" in the README), DFS ranges between these clocks.
+#define PM_MAX_CPU_MHZ           160
+#define PM_MIN_CPU_MHZ            40

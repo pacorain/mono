@@ -7,7 +7,8 @@
 #include <math.h>
 
 #include "config.h"
-#include "pager_state.h"
+#include "power.h"
+#include "settings.h"
 
 namespace alert {
 
@@ -15,9 +16,16 @@ static const uint32_t SAMPLE_RATE = 22050;
 static const uint8_t  BITS        = 16;
 static const uint8_t  CHANNELS    = 1;
 
-// DRV2605 waveform ids. 47 is "Buzz 1 - 100%", 1 is "Strong Click - 100%".
-static const uint8_t HAPTIC_ALERT = 47;
-static const uint8_t HAPTIC_ACK   = 1;
+// DRV2605 waveform id 1 is "Strong Click - 100%": the ack tap.
+static const uint8_t HAPTIC_ACK = 1;
+
+// A page drives the motor directly (real-time playback) rather than with a
+// library effect: the built-in buzz effects last ~100 ms each, too short to
+// notice in a pocket. Three long pulses at full strength instead.
+static const uint8_t  PAGE_PULSES      = 3;
+static const uint32_t PAGE_PULSE_ON_MS = 400;
+static const uint32_t PAGE_PULSE_OFF_MS = 200;
+static const uint8_t  RTP_FULL         = 0x7F;   // signed RTP format: max drive
 
 enum SoundId : uint8_t { SND_PAGE = 0, SND_ACK = 1, SND_VOL = 2 };
 
@@ -27,8 +35,9 @@ struct ToneStep { uint16_t freq_hz; uint16_t ms; };
 static const ToneStep PATTERN_PAGE[] = {
     {2093, 120}, {0, 70}, {2093, 120}, {0, 70}, {2093, 120}, {0, 70},
 };
+// A short tick, not a tune: confirmation without a second alarm.
 static const ToneStep PATTERN_ACK[] = {
-    {1568, 70}, {0, 40}, {2093, 110},
+    {3200, 8},
 };
 static const ToneStep PATTERN_VOL[] = {
     {1760, 90},
@@ -40,7 +49,10 @@ static Rendered s_ack_tone;
 static Rendered s_vol_tone;
 
 static QueueHandle_t s_queue = nullptr;
-static bool s_codec_open = false;
+
+// Amplifier power-up settle time and DMA drain time around each tone.
+static const uint32_t AMP_SETTLE_MS = 5;
+static const uint32_t AMP_TAIL_MS   = 60;
 
 // Render a tone pattern to 16-bit mono PCM. Each tone gets a short
 // attack/release ramp so the speaker doesn't click on every edge.
@@ -58,10 +70,12 @@ static Rendered render(const ToneStep *steps, size_t n)
         return out;
     }
 
-    const size_t ramp = SAMPLE_RATE / 200; // 5 ms
     size_t pos = 0;
     for (size_t i = 0; i < n; i++) {
         size_t len = (size_t)steps[i].ms * SAMPLE_RATE / 1000;
+        // 5 ms ramps, or a quarter of the tone each way for very short ones.
+        size_t ramp = SAMPLE_RATE / 200;
+        if (ramp > len / 4) ramp = len / 4 ? len / 4 : 1;
         if (steps[i].freq_hz == 0) {
             memset(out.pcm + pos, 0, len * sizeof(int16_t));
             pos += len;
@@ -83,27 +97,44 @@ static void play(const Rendered &r)
 {
     if (!r.pcm || r.samples == 0) return;
 
-    if (!s_codec_open) {
-        int rc = instance.codec.open(BITS, CHANNELS, SAMPLE_RATE);
-        if (rc != 0) {
-            Serial.printf("[alert] codec.open failed: %d\n", rc);
-            return;
-        }
-        s_codec_open = true;
+    // Open the codec and power the amplifier only for the length of the tone.
+    // Left on, the amp draws current all day, and an open I2S channel holds a
+    // power-management lock that keeps the chip out of light sleep.
+    int rc = instance.codec.open(BITS, CHANNELS, SAMPLE_RATE);
+    if (rc != 0) {
+        Serial.printf("[alert] codec.open failed: %d\n", rc);
+        return;
     }
 
     instance.powerControl(POWER_SPEAK, true);
+    vTaskDelay(pdMS_TO_TICKS(AMP_SETTLE_MS));
     instance.codec.setVolume(settings::volume());
-    int rc = instance.codec.write((uint8_t *)r.pcm, r.samples * sizeof(int16_t));
+    rc = instance.codec.write((uint8_t *)r.pcm, r.samples * sizeof(int16_t));
     if (rc != 0) Serial.printf("[alert] codec.write failed: %d\n", rc);
+
+    // write() returns once the last samples are queued for DMA; let them play
+    // out before cutting the amp, or the tail of the tone is clipped.
+    vTaskDelay(pdMS_TO_TICKS(AMP_TAIL_MS));
+    instance.powerControl(POWER_SPEAK, false);
+    instance.codec.close();
 }
 
-static void buzz(uint8_t effect, uint8_t times)
+static void tap(uint8_t effect)
 {
     instance.setHapticEffects(effect);
-    for (uint8_t i = 0; i < times; i++) {
-        instance.vibrator();
-        vTaskDelay(pdMS_TO_TICKS(180));
+    instance.vibrator();
+}
+
+static void page_buzz()
+{
+    if (!(instance.getDeviceProbe() & HW_DRV_ONLINE)) return;
+    for (uint8_t i = 0; i < PAGE_PULSES; i++) {
+        instance.drv.setMode(HapticMode::REAL_TIME_PLAYBACK);
+        instance.drv.setRealtimeValue(RTP_FULL);
+        vTaskDelay(pdMS_TO_TICKS(PAGE_PULSE_ON_MS));
+        instance.drv.setRealtimeValue(0);
+        instance.drv.setMode(HapticMode::INTERNAL_TRIGGER);
+        if (i + 1 < PAGE_PULSES) vTaskDelay(pdMS_TO_TICKS(PAGE_PULSE_OFF_MS));
     }
 }
 
@@ -114,12 +145,16 @@ static void alert_task(void *)
     for (;;) {
         if (xQueueReceive(s_queue, &id, portMAX_DELAY) != pdTRUE) continue;
 
+        // Keep the chip out of light sleep while I2S and the haptic driver
+        // are mid-pattern. A no-op on builds without power management.
+        power::AwakeHold hold;
+
         if (id == SND_PAGE) {
             // A silenced pager still buzzes -- silent mode mutes sound only.
-            buzz(HAPTIC_ALERT, 3);
+            page_buzz();
             if (!settings::silent() && settings::volume() > 0) play(s_page_tone);
         } else if (id == SND_ACK) {
-            buzz(HAPTIC_ACK, 1);
+            tap(HAPTIC_ACK);
             if (!settings::silent() && settings::volume() > 0) play(s_ack_tone);
         } else {
             // Volume preview: audio only, no haptic -- this is just "how loud is it".
@@ -135,6 +170,10 @@ void begin()
     s_page_tone = render(PATTERN_PAGE, sizeof(PATTERN_PAGE) / sizeof(PATTERN_PAGE[0]));
     s_ack_tone  = render(PATTERN_ACK,  sizeof(PATTERN_ACK)  / sizeof(PATTERN_ACK[0]));
     s_vol_tone  = render(PATTERN_VOL,  sizeof(PATTERN_VOL)  / sizeof(PATTERN_VOL[0]));
+
+    if (!(instance.getDeviceProbe() & HW_DRV_ONLINE)) {
+        Serial.println("[alert] WARNING: haptic driver not found, pages will not vibrate");
+    }
 
     s_queue = xQueueCreate(4, sizeof(uint8_t));
     xTaskCreatePinnedToCore(alert_task, "alert", 4096, nullptr, 3, nullptr, 1);
