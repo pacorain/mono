@@ -9,10 +9,21 @@ Dec 21 and Dec 23 (see [the postmortem](../postmortem/2026-12-21-rainbow-road-ni
 nodes/<hostname>.env   Per node: HOME_IFACE (port facing home), keepalived priority
 gateway.env            Shared: gateway addresses, the eero, the nodes' lab addresses
 forwards               Home-to-lab port forwards, one per line
+home0.link             Names each node's USB adapter home0
 nat/                   Script and systemd unit that load the NAT rules
 keepalived/            keepalived config template and its health check
 install.sh             Installs it on a node, by hand, as root
 ```
+
+## The home port
+
+Each gateway node has a USB ethernet adapter (Acer 2.5 Gb/s) cabled to the
+eero node on top of the lab, as its own way onto the home network. `eno1`
+stays on the lab switch, and the lab switch stays lab-only. A `.link` file
+names the adapter `home0` on both nodes, so `HOME_IFACE` is the same
+everywhere and no MAC address lives in this repo. rainbow-road's Wi-Fi is
+turned off once its adapter works, since two ports on the same home subnet
+confuse routing.
 
 ## NAT and port forwards
 
@@ -41,45 +52,95 @@ To change a forward, edit `forwards` and run the installer again on each
 gateway node. The task "Manage rainbow-road port forwards from mono" can reuse
 this file and script to deploy from CI.
 
-## Installing on rainbow-road
+## Wiring the adapters, at the desk
 
-On rainbow-road, as root:
+Have a screen and keyboard on rainbow-road. Don't warm-reboot rainbow-road
+for any of this (that's what sticks `eno1`); everything below works without a
+reboot. The eero needs a free port per adapter; with only one free port, a
+small unmanaged switch between the eero and both adapters works.
 
-```sh
-iptables-save > /root/iptables-before-lab-gateway.txt
-curl -fsSL https://raw.githubusercontent.com/pacorain/mono/main/homelab/gateway/install.sh | sh
-iptables -t nat -S LABGW-PRE     # five DNAT lines
-```
+### Peach Beach first
 
-Check from home: `dig @192.168.5.100 parakarry.lab.rwhq.net` and open
-`https://goomba.lab.rwhq.net/healthz`. Then remove the old hand-written rules
-(the `-i wlp2s0` DNAT lines in PREROUTING, the MASQUERADE in POSTROUTING and
-the FORWARD lines; `iptables -t nat -S` and `iptables -S FORWARD` list them)
-and save with `netfilter-persistent save`, so only the `LABGW` chains are left.
-To undo, `iptables-restore < /root/iptables-before-lab-gateway.txt` and
-`systemctl disable --now lab-gateway-nat`.
+1. Plug the adapter into a USB 3 (blue) port and cable it to the eero.
+   `ip -br link` shows a new `enx…` port (the name is its MAC). Check
+   `ethtool -i enx… | head -1` says `r8152` (`cdc_ncm` also works, slower) and
+   `ethtool enx… | grep -E 'Speed|Link'` shows 1000 or 2500 and `yes`.
+2. Name it `home0`: copy `home0.link` to `/etc/systemd/network/10-home0.link`
+   and set `MACAddress` from `cat /sys/class/net/enx…/address`. Run
+   `update-initramfs -u`, then unplug and replug the adapter. `ip -br link`
+   should now show `home0`.
+3. In the eero app, find the new device by its MAC and reserve `192.168.5.101`
+   for it.
+4. In `/etc/network/interfaces`, add the port and drop the lab gateway, since
+   Peach Beach will hold 10.11.0.1 itself later:
+
+   ```
+   auto home0
+   iface home0 inet static
+           address 192.168.5.101/22
+           gateway 192.168.4.1
+   ```
+
+   (use the gateway rainbow-road has in `ip route` if it isn't 192.168.4.1)
+   and delete the `gateway 10.11.0.1` line under `vmbr0`. Then `ifreload -a`.
+5. Check: `ip route` shows `default via 192.168.4.1 dev home0`;
+   `ping -c3 9.9.9.9` and `ping -c3 10.11.0.67` both answer; `pvecm status`
+   is still quorate.
+
+### Then rainbow-road
+
+6. Plug in and name the adapter as in steps 1 and 2. Nothing uses it yet.
+7. Load the NAT rules from mono (they wait on `home0`; the hand-written rules
+   keep working on `wlp2s0` until the switch):
+
+   ```sh
+   iptables-save > /root/iptables-before-lab-gateway.txt
+   curl -fsSL https://raw.githubusercontent.com/pacorain/mono/main/homelab/gateway/install.sh | sh
+   iptables -t nat -S LABGW-PRE     # five DNAT lines on home0
+   ```
+
+8. Switch: move `192.168.5.100/22` and the default gateway from `wlp2s0` to a
+   `home0` stanza like step 4 (wherever they're set today), and stop bringing
+   up the Wi-Fi (comment out its `auto` line). Then
+   `ifdown wlp2s0; ifreload -a`. Anything over Wi-Fi or the tailnet drops for
+   a few seconds.
+9. In the eero app, move the 192.168.5.100 reservation and the port forwards
+   to the new wired device. eero ties both to a device, not the address, so
+   home-to-lab traffic may not arrive until this is done.
+10. Check: `ip route` shows `default via 192.168.4.1 dev home0`; from a lab
+    container, `ping -c3 9.9.9.9`; from home, `dig @192.168.5.100
+    parakarry.lab.rwhq.net`; from a phone off Wi-Fi,
+    `https://goomba.lab.rwhq.net/healthz`.
+11. Clean up: delete the old hand-written rules (the `-i wlp2s0` DNAT lines in
+    PREROUTING, the MASQUERADE in POSTROUTING and the FORWARD lines;
+    `iptables -t nat -S` and `iptables -S FORWARD` list them) and run
+    `netfilter-persistent save`.
+
+To undo before step 11: put `192.168.5.100` back on `wlp2s0`, `ifreload -a`,
+and the hand-written rules take over again. After it,
+`iptables-restore < /root/iptables-before-lab-gateway.txt` brings them back.
 
 ## Failover with keepalived
 
-rainbow-road and Peach Beach both run keepalived. Whichever is active holds
-both gateway addresses:
+Do this after both adapters are wired (above). rainbow-road and Peach Beach
+both run keepalived. Whichever is active holds both gateway addresses:
 
 - `10.11.0.1` on `vmbr0`, the gateway every lab device already uses.
-- `192.168.5.100` on `HOME_IFACE`, where the eero forwards to and home devices
-  send DNS.
+- `192.168.5.100` on `home0`, where the eero forwards to and home devices send
+  DNS.
 
 rainbow-road (priority 150) holds them normally. Peach Beach (100) takes them
 within a few seconds when it stops hearing rainbow-road. Nothing in the lab
 needs a new gateway.
 
-- **One VRRP instance, heard on the lab switch.** Both addresses move together,
-  and no VRRP goes over Wi-Fi. keepalived announces each address with
-  gratuitous ARP when it moves, and again every minute.
+- **One VRRP instance, heard on the lab switch.** Both addresses move
+  together. keepalived announces each address with gratuitous ARP when it
+  moves, and again every minute.
 - **Health check** (`lab-gateway-check`, every 5 s, 3 failures in a row): fails
   when the lab port's RX counter stops moving, when no other node answers on
-  `vmbr0`, or when the eero doesn't answer on `HOME_IFACE`. A failing node gives
-  up both addresses and stops announcing. This matters on rainbow-road: on Dec
-  21 and 23 its Wi-Fi was fine while `eno1` received nothing, so without the
+  `vmbr0`, or when the eero doesn't answer on `home0`. A failing node gives up
+  both addresses and stops announcing. This matters on rainbow-road: on Dec 21
+  and 23 its home side was fine while `eno1` received nothing, so without the
   check it would keep 192.168.5.100 and send home traffic into the stuck card.
 - **Taking back:** after a reboot, rainbow-road waits 2 minutes (and 30 s of
   good checks) before taking the addresses back from Peach Beach.
@@ -91,7 +152,7 @@ What to expect:
 - **Open connections drop** when the addresses move, because the NAT state
   lives on the old node. Clients reconnect; lakitu queues mail meanwhile.
 - **If VRRP can't get through** (Proxmox firewall on, or multicast blocked),
-  both nodes would claim the addresses. Step 6 below checks this before Peach
+  both nodes would claim the addresses. Step 5 below checks this before Peach
   Beach is given anything to take. If the firewall is on
   (`pve-firewall status`), allow protocol 112 (VRRP) on `vmbr0`.
 - **If both checks fail** (the eero rebooting, or the lab switch down), neither
@@ -103,8 +164,8 @@ What to expect:
 ### Why rainbow-road needs new addresses of its own
 
 `10.11.0.1` is rainbow-road's own address today (corosync uses it, and so does
-the Proxmox UI), and `192.168.5.100` is its own Wi-Fi address. A node's own
-address can't move: if rainbow-road's Wi-Fi dropped while `eno1` was fine,
+the Proxmox UI), and `192.168.5.100` is its own home address. A node's own
+address can't move: if rainbow-road's home port dropped while `eno1` was fine,
 Peach Beach would add `10.11.0.1` while rainbow-road still answered on it, and
 the lab would have two gateways. So rainbow-road gets new addresses
 (`10.11.0.6` in the lab and `192.168.5.102` at home in the steps below; check
@@ -118,17 +179,13 @@ addresses, change `LAB_NODES` in `gateway.env`.
 
 ### Steps, in order
 
-Do steps 2 to 4 at the desk, with a screen and keyboard on rainbow-road.
+Do steps 1 to 3 at the desk, with a screen and keyboard on rainbow-road.
 
-1. **Peach Beach on the home network.** Check it has Wi-Fi (`iw dev`, or
-   `lspci | grep -i net`). Join the home Wi-Fi the same way rainbow-road does
-   (the password stays on the host). Give it `192.168.5.101/22` with the eero
-   (`192.168.4.1`) as its default gateway, and remove `gateway 10.11.0.1` from
-   its `vmbr0` in `/etc/network/interfaces`, since it will hold that address
-   itself. Put the Wi-Fi port's name in `nodes/peach-beach.env` by PR.
-2. **Check the cluster first.** `pvecm status` on rainbow-road: quorate, 5
-   votes. Check `ping -c2 10.11.0.6` and `ping -c2 192.168.5.102` get no answer.
-3. **Move corosync to rainbow-road's new address.**
+1. **Check the cluster first.** `pvecm status` on rainbow-road: quorate, 5
+   votes. Check `ping -c2 10.11.0.6` and `ping -c2 192.168.5.102` get no
+   answer, and reserve `192.168.5.102` for rainbow-road's adapter in the eero
+   app.
+2. **Move corosync to rainbow-road's new address.**
    - `ip addr add 10.11.0.6/22 dev vmbr0` on rainbow-road.
    - On every node, change rainbow-road's line in `/etc/hosts` to `10.11.0.6`.
    - Copy `/etc/pve/corosync.conf` to `/root/corosync.conf.bak` and to
@@ -138,37 +195,29 @@ Do steps 2 to 4 at the desk, with a screen and keyboard on rainbow-road.
      rainbow-road.
    - `corosync-cfgtool -s` shows every node connected and `pvecm status` shows
      5 votes. If not, copy the `.bak` back and restart corosync again.
-4. **Hand the gateway addresses to keepalived on rainbow-road.**
+3. **Hand the gateway addresses to keepalived on rainbow-road.**
    `apt install keepalived` (it starts with no config and does nothing), then
    write its config without starting it:
    `curl -fsSL https://raw.githubusercontent.com/pacorain/mono/main/homelab/gateway/install.sh | sh -s -- --no-start`.
-   In `/etc/network/interfaces`, set `vmbr0` to `10.11.0.6/22` and the Wi-Fi
-   to `192.168.5.102/22` (if the eero reserves 192.168.5.100 for rainbow-road,
-   move the reservation to .102). Then `ifreload -a && systemctl restart keepalived`.
-   The lab has no gateway for a few seconds, and SSH over Wi-Fi drops. `ip -4
-   addr` should show both gateway addresses back, and `journalctl -u
-   keepalived` "Entering MASTER STATE".
-5. **Check from home:** `dig @192.168.5.100 parakarry.lab.rwhq.net`, and
-   `https://goomba.lab.rwhq.net/healthz` from outside (phone off Wi-Fi). The
-   eero ties port forwards to a device; if goomba doesn't load, look at the
-   forward in the eero app.
-6. **Peach Beach.** `apt install keepalived`, then run the installer there.
+   In `/etc/network/interfaces`, set `vmbr0` to `10.11.0.6/22` and `home0` to
+   `192.168.5.102/22`. Then `ifreload -a && systemctl restart keepalived`.
+   The lab has no gateway for a few seconds. `ip -4 addr` should show both
+   gateway addresses back, and `journalctl -u keepalived` "Entering MASTER
+   STATE".
+4. **Check from home:** `dig @192.168.5.100 parakarry.lab.rwhq.net`, and
+   `https://goomba.lab.rwhq.net/healthz` from a phone off Wi-Fi. If goomba
+   doesn't load, look at where the eero's forward points now that
+   192.168.5.100 is a second address on the adapter.
+5. **Peach Beach.** `apt install keepalived`, then run the installer there.
    `journalctl -u keepalived` should say "Entering BACKUP STATE", and
    `tcpdump -ni vmbr0 vrrp` should show rainbow-road's announcements every
    second. If it says MASTER while rainbow-road is up, stop keepalived on Peach
    Beach (`systemctl disable --now keepalived`): VRRP isn't getting through.
-7. **Test a failover.** On rainbow-road, `systemctl stop keepalived`. Within a
+6. **Test a failover.** On rainbow-road, `systemctl stop keepalived`. Within a
    few seconds Peach Beach should hold both addresses. From a lab container,
-   `ping -c3 9.9.9.9`; from home, repeat step 5. Then
+   `ping -c3 9.9.9.9`; from home, repeat step 4. Then
    `systemctl start keepalived` on rainbow-road; it takes the addresses back
    after 2 minutes.
-
-### Moving to the wired adapters
-
-Plug each node's USB ethernet adapter into a port on the eero (the lab switch
-stays lab-only), move the node's home address from Wi-Fi to the adapter in
-`/etc/network/interfaces`, change `HOME_IFACE` in its `nodes/<hostname>.env`
-by PR, and run the installer again on that node.
 
 ### Not covered here
 
