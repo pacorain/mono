@@ -80,6 +80,7 @@ small unmanaged switch between the eero and both adapters works.
            gateway 192.168.4.1
    ```
 
+   (use the gateway rainbow-road has in `ip route` if it isn't 192.168.4.1)
    and delete the `gateway 10.11.0.1` line under `vmbr0`. Then `ifreload -a`.
 5. Check: `ip route` shows `default via 192.168.4.1 dev home0`;
    `ping -c3 9.9.9.9` and `ping -c3 10.11.0.67` both answer; `pvecm status`
