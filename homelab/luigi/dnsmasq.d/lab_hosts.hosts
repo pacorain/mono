@@ -6,3 +6,5 @@
 10.11.0.66 goomba
 # Stalwart mail server.
 10.11.0.73 parakarry
+# Beepo, the always-on agent.
+10.11.0.75 beepo
