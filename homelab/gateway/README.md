@@ -58,7 +58,7 @@ this file and script to deploy from CI.
 
 ## Wiring the adapters, at the desk
 
-On Wi-Fi instead: skip steps 1, 2 and 5 and the eero device moves, use the Wi-Fi
+On Wi-Fi instead: skip steps 1, 2, 6, 8 and 9, use the node's Wi-Fi
 port wherever these steps say `home0`, and on Peach Beach join the home Wi-Fi
 the same way rainbow-road does (the password stays on the host).
 
