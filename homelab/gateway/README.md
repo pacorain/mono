@@ -42,14 +42,14 @@ It loads:
 
 - MASQUERADE for everything leaving through `HOME_IFACE`.
 - The lab out to home and back (replies only).
-- Each line of `forwards`, for traffic sent to `192.168.5.100` on
-  `HOME_IFACE`.
+- Each line of `forwards`, for traffic arriving on `HOME_IFACE`, whichever
+  of the node's home addresses it was sent to.
 
 Two changes from the hand-written rules on rainbow-road (Dec 20):
 
-- **80, 443 and 81 now only match 192.168.5.100.** Before, they matched any
-  address on `wlp2s0`. Today that's the same thing; with two gateway nodes it
-  keeps the backup's own address (192.168.5.101) out of it.
+- **DNS now matches any address on the home port**, like 80, 443 and 81
+  already did. The eero forwards to a device, so public traffic arrives at
+  rainbow-road's own address (192.168.5.102), not the gateway address.
 - **21000-21999 is left out.** It matched UDP arriving on `eno1`, which is a
   bridge port, so it most likely never matched anything (the FORWARD rule was
   TCP). Add a line to `forwards` if those ports still matter.
@@ -168,6 +168,12 @@ What to expect:
   192.168.5.100 after a failover, the eero is holding on to the old MAC. A
   Wi-Fi blip of 15 s or more also counts as a failure and moves the addresses.
   Turning off Wi-Fi power saving (`iw dev <port> set power_save off`) helps.
+- **Public forwards don't fail over on Wi-Fi.** The eero sends forwarded
+  traffic to the device it has reserved, by MAC, and a Wi-Fi client can only
+  use its own MAC, so the eero's forwards stay on rainbow-road. Home DNS and
+  the lab's way out do fail over. Making public forwards move too needs the
+  wired adapters and keepalived's `use_vmac` (a MAC that moves with the
+  gateway address), with the eero's reservation and forwards on that MAC.
 - **SSH to 10.11.0.1** lands on whichever node is active, so after a failover
   your SSH client will warn about a changed host key. Use the nodes' own
   addresses for SSH.
@@ -226,16 +232,15 @@ Do steps 1 to 3 at the desk, with a screen and keyboard on rainbow-road.
    In `/etc/network/interfaces`, set `vmbr0` to `10.11.0.6/22`, and change the
    home port from `dhcp` to `static` with `address 192.168.5.102/22` and
    `gateway 192.168.4.1` (keep its `wpa-conf` and `post-up` lines). Leave
-   rainbow-road's 192.168.5.100 reservation in the eero app as it is: it keeps
-   the eero from giving that address to another device, and the port forwards
-   stay pointed at it. Then `ifreload -a && systemctl restart keepalived`.
+   rainbow-road's reservation in the eero app on 192.168.5.102 with the port
+   forwards on it (see "Public forwards" above), and keep 192.168.5.100 out
+   of DHCP with a reservation on a placeholder MAC. Then `ifreload -a && systemctl restart keepalived`.
    The lab has no gateway for a few seconds. `ip -4 addr` should show both
    gateway addresses back, and `journalctl -u keepalived` "Entering MASTER
    STATE".
 4. **Check from home:** `dig @192.168.5.100 parakarry.lab.rwhq.net`, and
    `https://goomba.lab.rwhq.net/healthz` from a phone off Wi-Fi. If goomba
-   doesn't load, look at where the eero's forward points now that
-   192.168.5.100 is a second address on the adapter.
+   doesn't load, check the eero's forwards are on rainbow-road's own device.
 5. **Peach Beach.** `apt install keepalived`, then run the installer there.
    `journalctl -u keepalived` should say "Entering BACKUP STATE", and
    `tcpdump -ni vmbr0 vrrp` should show rainbow-road's announcements every
