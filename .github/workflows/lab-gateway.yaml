@@ -1,0 +1,113 @@
+name: Lab gateway forwards
+
+# Checks homelab/gateway/forwards on PRs; on main, sends it to each gateway node in
+# deploy/targets, where the labgw-deploy user can only install it (see deploy/README.md).
+on:
+  pull_request:
+    branches: [ "main" ]
+    paths: [ "homelab/gateway/forwards", "homelab/gateway/deploy/**", ".github/workflows/lab-gateway.yaml" ]
+  push:
+    branches: [ "main" ]
+    paths: [ "homelab/gateway/forwards", "homelab/gateway/deploy/**", ".github/workflows/lab-gateway.yaml" ]
+  # Re-send after a node was down or newly set up.
+  workflow_dispatch:
+
+concurrency:
+  group: lab-gateway-forwards
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: check forwards
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Check forwards
+        # Same check the nodes run before installing it.
+        run: sh homelab/gateway/deploy/lab-gateway-deploy.sh --check homelab/gateway/forwards
+
+  deploy:
+    name: deploy forwards
+    needs: check
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Read targets
+        id: targets
+        run: |
+          grep -Ev '^[[:space:]]*(#|$)' homelab/gateway/deploy/targets > "$RUNNER_TEMP/targets" || true
+          while read -r host addr _; do
+            if ! [[ "$host" =~ ^[a-z0-9-]+$ && "$addr" =~ ^10\.11\.[0-3]\.[0-9]{1,3}$ ]] || [ "$addr" = 10.11.0.1 ]; then
+              echo "::error::deploy/targets: bad line '$host $addr' (hostname, then the node's own lab address)"
+              exit 1
+            fi
+          done < "$RUNNER_TEMP/targets"
+          count=$(wc -l < "$RUNNER_TEMP/targets")
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+          [ "$count" -gt 0 ] || echo "::notice::No gateway nodes in deploy/targets yet, so nothing was deployed."
+      - name: Setup 1Password CLI
+        if: steps.targets.outputs.count != '0'
+        uses: 1Password/install-cli-action@v4
+      - name: Load deploy key
+        # Only the labgw-deploy users on the gateway nodes accept this key.
+        if: steps.targets.outputs.count != '0'
+        env:
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+        run: |
+          install -m 700 -d ~/.ssh
+          ( umask 077
+            op read "op://adcbsm44sq5jkjf5hh7jmhdtg4/lab-gateway-deploy-ssh-key/private key?ssh-format=openssh" > ~/.ssh/labgw )
+      - name: Connect to Tailnet
+        if: steps.targets.outputs.count != '0'
+        uses: tailscale/github-action@v4
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          audience: ${{ secrets.TS_AUDIENCE }}
+          tags: tag:ci
+          ping: ${{ vars.TAILNET_PING }}
+      - name: Deploy to each node
+        # Trust on first use: a node's host key is saved in 1Password the first time
+        # (lab-gateway-<host>-ssh-host-key); delete that item if the node is rebuilt.
+        # A node that's down is skipped and fails the run; re-run once it's back.
+        if: steps.targets.outputs.count != '0'
+        env:
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          VAULT: adcbsm44sq5jkjf5hh7jmhdtg4
+        run: |
+          failed=""
+          while read -r host addr _; do
+            echo "::group::$host ($addr)"
+            item="lab-gateway-$host-ssh-host-key"
+            if known=$(op read "op://$VAULT/$item/notesPlain" 2>/dev/null) && [ -n "$known" ]; then
+              echo "Using $host's host key saved in 1Password."
+            else
+              known=$(ssh-keyscan -T 10 -t ed25519 "$addr" 2>/dev/null | grep -v '^#' || true)
+              if [ -z "$known" ]; then
+                echo "::error::$host ($addr) didn't answer on port 22"
+                failed="$failed $host"; echo "::endgroup::"; continue
+              fi
+              op item create --category "Secure Note" --vault "$VAULT" \
+                --title "$item" --tags ssh "notesPlain=$known" \
+                < /dev/null > /dev/null # op reads a piped stdin as an item template
+              echo "First sight of $host: trusted and saved its host key."
+            fi
+            printf '%s\n' "$known" | sed "s/^[^ ]*/$addr/" > ~/.ssh/known_hosts
+            if ssh -T -i ~/.ssh/labgw -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+                -o ConnectTimeout=15 "labgw-deploy@$addr" < homelab/gateway/forwards; then
+              :
+            else
+              echo "::error::Deploy to $host ($addr) failed"
+              failed="$failed $host"
+            fi
+            echo "::endgroup::"
+          done < "$RUNNER_TEMP/targets"
+          if [ -n "$failed" ]; then
+            echo "::error::Not deployed to:$failed"
+            exit 1
+          fi
