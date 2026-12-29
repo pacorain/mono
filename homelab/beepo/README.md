@@ -30,17 +30,18 @@ Nothing secret is in this repo. In the vault Terraform already writes to
 ## Before merging
 
 1. Check `10.11.0.75` is free (`ping` it from the lab).
-2. sherbert-land is an ARM (arm64) node, so it uses the arm64 Debian 13
-   template, `debian-13-standard_13.6-1_arm64.tar.zst`, not goomba's amd64
-   one. `local` storage is per node, so the template must be on
-   sherbert-land. If the name there changes, update `local.debian_template`
-   in `terraform/main.tf`.
+2. sherbert-land needs the Debian 13 template (`local` storage
+   is per node). On sherbert-land:
+
+   ```sh
+   pveam update
+   pveam download local debian-13-standard_13.6-1_amd64.tar.zst
+   ```
+
+   If the listed name differs, download that one and update
+   `local.debian_template` in `terraform/main.tf`.
 
 ## Before the first deploy (later)
-
-- Build for arm64: `GOARCH=arm64` for the Go binary, and arm64 builds of
-  Node and anything else copied in (goomba's deploy copies the runner's
-  x86 `uv`, which won't run here).
 
 - Let `tag:ci` reach `10.11.0.75:22` in `homelab/tailnet/policy.hujson`
   (rule and test), like goomba and parakarry.
