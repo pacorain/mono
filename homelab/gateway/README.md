@@ -195,33 +195,30 @@ Do steps 1 to 3 at the desk, with a screen and keyboard on rainbow-road.
 1. **Check the cluster first.** `pvecm status` on rainbow-road: quorate, 5
    votes. Check `ping -c2 10.11.0.6` and `ping -c2 192.168.5.102` get no
    answer, and that the eero app shows no device on 192.168.5.102.
-2. **Move corosync to rainbow-road's new address.**
+2. **Move corosync to rainbow-road's new address.** corosync won't change a
+   node's address on a live reload, and restarting nodes one at a time can
+   leave the ring re-forming in a loop, so this stops and starts corosync on
+   all five at once. Guests keep running; the cluster has no quorum for a
+   few seconds.
    - `ip addr add 10.11.0.6/22 dev vmbr0` on rainbow-road.
    - On every node, change rainbow-road's line in `/etc/hosts` to `10.11.0.6`.
-   - Copy `/etc/pve/corosync.conf` to `/root/corosync.conf.bak` and to
-     `/root/corosync.conf.new` (in `/root`, not `/etc/pve`). In the new one,
-     set rainbow-road's `ring0_addr` to `10.11.0.6` and add one to
-     `config_version`. Copy it over `/etc/pve/corosync.conf` while the cluster
-     is quorate.
-   - On each node, `grep config_version /etc/corosync/corosync.conf` shows the
-     new number, so every node has the change.
-   - Restart corosync on the other four nodes, one at a time
-     (`systemctl restart corosync`, then `pvecm status` shows 4 votes before
-     the next), and last on rainbow-road. Nodes that keep running look for
-     rainbow-road at its old address.
-   - `corosync-cfgtool -s` shows every node connected and `pvecm status` shows
-     5 votes.
+   - From a quorate node, copy `/etc/pve/corosync.conf` to
+     `/root/corosync.conf.new` (and a `.bak`). In the copy, set rainbow-road's
+     `ring0_addr` to `10.11.0.6` and add one to `config_version`, then copy it
+     over `/etc/pve/corosync.conf`.
+   - On every node, `grep config_version /etc/corosync/corosync.conf` shows
+     the new number. A node without quorum can't receive it (its `/etc/pve`
+     is read-only), so copy the file to its `/etc/corosync/corosync.conf` by
+     hand.
+   - Stop corosync on all five, then start it on all five:
 
-   If rainbow-road ends up alone, it has no quorum, so `/etc/pve` is
-   read-only there and copying into it fails with "Permission denied". Work
-   from a node that is still quorate (`pvecm status` on Peach Beach): its
-   `/etc/pve` is writable. To finish the move, check its
-   `/etc/corosync/corosync.conf` has `10.11.0.6` and the new version, and
-   restart corosync on the four nodes one at a time. To roll back instead,
-   write the old file there with `config_version` one higher than the new
-   one, and on rainbow-road copy that same file to
-   `/etc/corosync/corosync.conf` (that local copy is writable), then restart
-   corosync on rainbow-road.
+     ```sh
+     for i in 1 2 3 4 5; do ssh root@10.11.0.$i systemctl stop corosync; done
+     for i in 1 2 3 4 5; do ssh root@10.11.0.$i systemctl start corosync; done
+     ```
+
+   - `pvecm status` shows 5 nodes, quorate, the new config version, and
+     rainbow-road as `10.11.0.6`.
 3. **Hand the gateway addresses to keepalived on rainbow-road.**
    `apt install keepalived` (it starts with no config and does nothing), then
    write its config without starting it:
