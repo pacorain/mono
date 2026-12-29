@@ -57,11 +57,41 @@ To change a forward, edit `forwards` and run the installer again on each
 gateway node. The task "Manage rainbow-road port forwards from mono" can reuse
 this file and script to deploy from CI.
 
-## Wiring the adapters, at the desk
+## Starting on Wi-Fi
 
-On Wi-Fi instead: skip steps 1, 2, 6, 8 and 9, use the node's Wi-Fi
-port wherever these steps say `home0`, and on Peach Beach join the home Wi-Fi
-the same way rainbow-road does (the password stays on the host).
+Until the adapters arrive, both nodes use their Intel Wi-Fi (`iwlwifi`, port
+`wlp2s0`). The firmware comes with `pve-firmware`, so only `wpasupplicant` and
+a config are needed. rainbow-road already has this; for Peach Beach:
+
+1. Install the tools while Peach Beach still reaches the internet through the
+   lab: `apt install wpasupplicant iw`.
+2. Copy `/etc/wpa_supplicant/wpa_supplicant.conf` from rainbow-road to the
+   same path on Peach Beach (it holds the Wi-Fi password, so it stays on the
+   hosts), then `chmod 600` it.
+3. In `/etc/network/interfaces`, add the port like rainbow-road's, and delete
+   the `gateway 10.11.0.1` line under `vmbr0` (DHCP gives the eero as the
+   default gateway, and Peach Beach will hold 10.11.0.1 itself later):
+
+   ```
+   auto wlp2s0
+   iface wlp2s0 inet dhcp
+           wpa-conf /etc/wpa_supplicant/wpa_supplicant.conf
+           post-up iw dev wlp2s0 set power_save off
+   ```
+
+   Then `ifreload -a`.
+4. In the eero app, reserve `192.168.5.101` for Peach Beach, then
+   `ifdown wlp2s0; ifup wlp2s0` to pick it up.
+5. Check: `ip -4 addr show wlp2s0` shows 192.168.5.101; `ip route` shows the
+   default via the eero on `wlp2s0` (if that isn't 192.168.4.1, change
+   `HOME_GW` in `gateway.env`); `ping -c3 9.9.9.9` and `ping -c3 10.11.0.67`
+   both answer.
+
+Add the same `post-up` line to rainbow-road's `wlp2s0` stanza, so a dozing
+Wi-Fi card doesn't look like an outage. Then load the NAT rules on
+rainbow-road (steps 7, 10 and 11 below, with `wlp2s0` in place of `home0`).
+
+## Wiring the adapters, at the desk
 
 Have a screen and keyboard on rainbow-road. Don't warm-reboot rainbow-road
 for any of this (that's what sticks `eno1`); everything below works without a
@@ -197,8 +227,7 @@ Do steps 1 to 3 at the desk, with a screen and keyboard on rainbow-road.
 
 1. **Check the cluster first.** `pvecm status` on rainbow-road: quorate, 5
    votes. Check `ping -c2 10.11.0.6` and `ping -c2 192.168.5.102` get no
-   answer, and reserve `192.168.5.102` for rainbow-road's adapter in the eero
-   app.
+   answer, and that the eero app shows no device on 192.168.5.102.
 2. **Move corosync to rainbow-road's new address.**
    - `ip addr add 10.11.0.6/22 dev vmbr0` on rainbow-road.
    - On every node, change rainbow-road's line in `/etc/hosts` to `10.11.0.6`.
@@ -213,8 +242,12 @@ Do steps 1 to 3 at the desk, with a screen and keyboard on rainbow-road.
    `apt install keepalived` (it starts with no config and does nothing), then
    write its config without starting it:
    `curl -fsSL https://raw.githubusercontent.com/pacorain/mono/main/homelab/gateway/install.sh | sh -s -- --no-start`.
-   In `/etc/network/interfaces`, set `vmbr0` to `10.11.0.6/22` and the home port
-   to `192.168.5.102/22`. Then `ifreload -a && systemctl restart keepalived`.
+   In `/etc/network/interfaces`, set `vmbr0` to `10.11.0.6/22`, and change the
+   home port from `dhcp` to `static` with `address 192.168.5.102/22` and
+   `gateway 192.168.4.1` (keep its `wpa-conf` and `post-up` lines). Leave
+   rainbow-road's 192.168.5.100 reservation in the eero app as it is: it keeps
+   the eero from giving that address to another device, and the port forwards
+   stay pointed at it. Then `ifreload -a && systemctl restart keepalived`.
    The lab has no gateway for a few seconds. `ip -4 addr` should show both
    gateway addresses back, and `journalctl -u keepalived` "Entering MASTER
    STATE".
