@@ -22,7 +22,8 @@ of the lab, with `eno1` staying on the lab switch. A `.link` file names the
 adapter `home0` on both nodes, so no MAC address lives in this repo.
 
 Until the adapters arrive, Wi-Fi works: `HOME_IFACE` is the Wi-Fi port,
-`wlp2s0` on both nodes, and the adapter steps wait. Moving to the adapter later is a change to
+`wlp2s0` on both nodes, and the adapter steps wait. On Wi-Fi, load the NAT
+rules on rainbow-road with steps 7, 10 and 11 below, using `wlp2s0`. Moving to the adapter later is a change to
 `HOME_IFACE` in `nodes/<hostname>.env`, moving the address in
 `/etc/network/interfaces`, and running the installer again. Once a node is on
 its adapter, turn its Wi-Fi off, since two ports on the same home subnet
@@ -54,40 +55,6 @@ Two changes from the hand-written rules on rainbow-road (Dec 20):
 To change a forward, edit `forwards` and run the installer again on each
 gateway node. The task "Manage rainbow-road port forwards from mono" can reuse
 this file and script to deploy from CI.
-
-## Starting on Wi-Fi
-
-Until the adapters arrive, both nodes use their Intel Wi-Fi (`iwlwifi`, port
-`wlp2s0`). The firmware comes with `pve-firmware`, so only `wpasupplicant` and
-a config are needed. rainbow-road already has this; for Peach Beach:
-
-1. Install the tools while Peach Beach still reaches the internet through the
-   lab: `apt install wpasupplicant iw`.
-2. Copy `/etc/wpa_supplicant/wpa_supplicant.conf` from rainbow-road to the
-   same path on Peach Beach (it holds the Wi-Fi password, so it stays on the
-   hosts), then `chmod 600` it.
-3. In `/etc/network/interfaces`, add the port like rainbow-road's, and delete
-   the `gateway 10.11.0.1` line under `vmbr0` (DHCP gives the eero as the
-   default gateway, and Peach Beach will hold 10.11.0.1 itself later):
-
-   ```
-   auto wlp2s0
-   iface wlp2s0 inet dhcp
-           wpa-conf /etc/wpa_supplicant/wpa_supplicant.conf
-           post-up iw dev wlp2s0 set power_save off
-   ```
-
-   Then `ifreload -a`.
-4. In the eero app, reserve `192.168.5.101` for Peach Beach, then
-   `ifdown wlp2s0; ifup wlp2s0` to pick it up.
-5. Check: `ip -4 addr show wlp2s0` shows 192.168.5.101; `ip route` shows the
-   default via the eero on `wlp2s0` (if that isn't 192.168.4.1, change
-   `HOME_GW` in `gateway.env`); `ping -c3 9.9.9.9` and `ping -c3 10.11.0.67`
-   both answer.
-
-Add the same `post-up` line to rainbow-road's `wlp2s0` stanza, so a dozing
-Wi-Fi card doesn't look like an outage. Then load the NAT rules on
-rainbow-road (steps 7, 10 and 11 below, with `wlp2s0` in place of `home0`).
 
 ## Wiring the adapters, at the desk
 
