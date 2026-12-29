@@ -21,11 +21,12 @@ iptables -t nat -A LABGW-POST -o "$HOME_IFACE" -j MASQUERADE
 iptables -A LABGW-FWD -i "$LAB_BRIDGE" -o "$HOME_IFACE" -j ACCEPT
 iptables -A LABGW-FWD -i "$HOME_IFACE" -o "$LAB_BRIDGE" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
 
-# Home to lab: only traffic sent to the home address, so a backup node's own address is left alone.
+# Home to lab: anything arriving on the home port, so the eero can forward
+# to the node's own address or to the gateway address.
 grep -v '^\s*#' "$dir/forwards" | while read -r proto port dest _; do
   [ -n "${dest:-}" ] || continue
   port=$(echo "$port" | tr - :)
-  iptables -t nat -A LABGW-PRE -d "$HOME_VIP" -i "$HOME_IFACE" -p "$proto" --dport "$port" \
+  iptables -t nat -A LABGW-PRE -i "$HOME_IFACE" -p "$proto" --dport "$port" \
     -j DNAT --to-destination "$dest"
   iptables -A LABGW-FWD -i "$HOME_IFACE" -d "$dest" -p "$proto" --dport "$port" -j ACCEPT
 done
