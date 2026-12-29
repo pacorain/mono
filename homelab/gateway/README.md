@@ -199,12 +199,29 @@ Do steps 1 to 3 at the desk, with a screen and keyboard on rainbow-road.
    - `ip addr add 10.11.0.6/22 dev vmbr0` on rainbow-road.
    - On every node, change rainbow-road's line in `/etc/hosts` to `10.11.0.6`.
    - Copy `/etc/pve/corosync.conf` to `/root/corosync.conf.bak` and to
-     `/root/corosync.conf.new`. In the new one, set rainbow-road's
-     `ring0_addr` to `10.11.0.6` and add one to `config_version`. Copy it back
-     over `/etc/pve/corosync.conf`, then `systemctl restart corosync` on
-     rainbow-road.
+     `/root/corosync.conf.new` (in `/root`, not `/etc/pve`). In the new one,
+     set rainbow-road's `ring0_addr` to `10.11.0.6` and add one to
+     `config_version`. Copy it over `/etc/pve/corosync.conf` while the cluster
+     is quorate.
+   - On each node, `grep config_version /etc/corosync/corosync.conf` shows the
+     new number, so every node has the change.
+   - Restart corosync on the other four nodes, one at a time
+     (`systemctl restart corosync`, then `pvecm status` shows 4 votes before
+     the next), and last on rainbow-road. Nodes that keep running look for
+     rainbow-road at its old address.
    - `corosync-cfgtool -s` shows every node connected and `pvecm status` shows
-     5 votes. If not, copy the `.bak` back and restart corosync again.
+     5 votes.
+
+   If rainbow-road ends up alone, it has no quorum, so `/etc/pve` is
+   read-only there and copying into it fails with "Permission denied". Work
+   from a node that is still quorate (`pvecm status` on Peach Beach): its
+   `/etc/pve` is writable. To finish the move, check its
+   `/etc/corosync/corosync.conf` has `10.11.0.6` and the new version, and
+   restart corosync on the four nodes one at a time. To roll back instead,
+   write the old file there with `config_version` one higher than the new
+   one, and on rainbow-road copy that same file to
+   `/etc/corosync/corosync.conf` (that local copy is writable), then restart
+   corosync on rainbow-road.
 3. **Hand the gateway addresses to keepalived on rainbow-road.**
    `apt install keepalived` (it starts with no config and does nothing), then
    write its config without starting it:
