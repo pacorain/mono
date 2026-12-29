@@ -17,22 +17,35 @@ ZONE=rwhq.net
 NAMES="goomba.lab.rwhq.net *.lab.rwhq.net"
 TTL=60
 REFRESH_MINUTES=360
-IP_SOURCES="$url/ip/1 $url/ip/2 $url/ip/3"
 CONF
 printf 'AWS_ACCESS_KEY_ID=AKIDTEST\nAWS_SECRET_ACCESS_KEY=secret\n' > "$work/route53"
 # A file named like the wildcard: the script mustn't glob it.
 touch "$work/x.lab.rwhq.net"
+# Stand-in for upnpc: answers like the eero with the address in $work/ip,
+# or like upnpc with no router when that file is empty.
+echo "HOME_IFACE=wlp2s0" > "$work/gateway.env"
+cat > "$work/upnpc" <<STUB
+#!/bin/sh
+echo "\$*" > "$work/upnpc-args"
+ip=\$(cat "$work/ip")
+if [ -z "\$ip" ]; then echo "No IGD UPnP Device found on the network !"; exit 1; fi
+printf 'Found valid IGD : http://192.168.4.1:5000/ctl\nLocal LAN ip address : 192.168.5.102\n'
+printf 'Connection Type : IP_Routed\nStatus : Connected, uptime=600s\nExternalIPAddress = %s\n' "\$ip"
+STUB
+chmod +x "$work/upnpc"
 
 run() {
   (cd "$work" && LAB_DDNS_CONF=$work/env CREDENTIALS_DIRECTORY=$work STATE_DIRECTORY=$work/state \
-    ROUTE53_ENDPOINT=$url sh "$here/../lab-ddns.sh")
+    ROUTE53_ENDPOINT=$url UPNPC=$work/upnpc LAB_GATEWAY_NODE_ENV=$work/gateway.env \
+    sh "$here/../lab-ddns.sh")
 }
-ips() { echo "$1" > "$mock/ip1"; echo "$2" > "$mock/ip2"; echo "$3" > "$mock/ip3"; }
+eero() { echo "$1" > "$work/ip"; }
 posts() { grep -c '^POST' "$mock/requests" || true; }
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
-ips 203.0.113.7 203.0.113.7 203.0.113.7
+eero 203.0.113.7
 run || fail "first run"
+[ "$(cat "$work/upnpc-args")" = "-m wlp2s0 -s" ] || fail "upnpc should ask on the home port"
 [ "$(posts)" = 1 ] || fail "first run should write once"
 grep -q '<Name>goomba.lab.rwhq.net</Name>.*<Value>203.0.113.7</Value>' "$mock/requests" || fail "named record"
 grep -q '<Name>\*.lab.rwhq.net</Name>.*<Value>203.0.113.7</Value>' "$mock/requests" || fail "wildcard record"
@@ -42,18 +55,20 @@ grep -q '<Action>UPSERT</Action>' "$mock/requests" || fail "action"
 run || fail "same IP"
 [ "$(posts)" = 1 ] || fail "same IP shouldn't write"
 
-ips 198.51.100.9 198.51.100.9 203.0.113.7
-run || fail "two sources agree"
+eero 198.51.100.9
+run || fail "new IP"
 [ "$(posts)" = 2 ] || fail "new IP should write"
 tail -n 1 "$mock/requests" | grep -q '198.51.100.9' || fail "new IP value"
 [ "$(grep -c '^GET /2013-04-01/hostedzonesbyname' "$mock/requests")" = 1 ] || fail "zone looked up once"
 
-ips 192.0.2.1 198.51.100.200 10.0.0.1
-if run 2>/dev/null; then fail "disagreeing sources should fail"; fi
-[ "$(posts)" = 2 ] || fail "disagreeing sources shouldn't write"
+eero ""
+if run 2>/dev/null; then fail "no router should fail"; fi
+[ "$(posts)" = 2 ] || fail "no router shouldn't write"
 
-ips 192.168.4.1 192.168.4.1 100.64.0.1
-if run 2>/dev/null; then fail "private addresses should fail"; fi
-[ "$(posts)" = 2 ] || fail "private addresses shouldn't write"
+for addr in 100.64.0.1 192.168.4.1 10.0.0.1 not-an-ip; do
+  eero "$addr"
+  if run 2>/dev/null; then fail "$addr should fail"; fi
+  [ "$(posts)" = 2 ] || fail "$addr shouldn't write"
+done
 
 echo "lab-ddns tests passed"

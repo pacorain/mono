@@ -7,6 +7,7 @@ src=${LAB_DDNS_SRC:-https://raw.githubusercontent.com/pacorain/mono/main/homelab
 fetch() { curl -fsSL "$src/$1" -o "$2"; }
 
 [ -s /etc/lab-ddns/route53 ] || { echo "Write /etc/lab-ddns/route53 first (README)" >&2; exit 1; }
+command -v upnpc >/dev/null || { echo "No upnpc: apt install miniupnpc" >&2; exit 1; }
 chmod 0600 /etc/lab-ddns/route53
 fetch lab-ddns.env /etc/lab-ddns/lab-ddns.env
 fetch lab-ddns.sh /usr/local/sbin/lab-ddns
