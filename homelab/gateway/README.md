@@ -24,9 +24,10 @@ adapter `home0` on both nodes, so no MAC address lives in this repo.
 
 Until the adapters arrive, Wi-Fi works: `HOME_IFACE` is the Wi-Fi port,
 `wlp2s0` on both nodes, and the adapter steps wait. On Wi-Fi, load the NAT
-rules on rainbow-road with steps 7, 10 and 11 below, using `wlp2s0`. Moving to the adapter later is a change to
-`HOME_IFACE` in `nodes/<hostname>.env`, moving the address in
-`/etc/network/interfaces`, and running the installer again. Once a node is on
+rules on rainbow-road with steps 7, 10 and 11 below, using `wlp2s0`.
+Moving to the adapter later is a change to `HOME_IFACE` in
+`nodes/<hostname>.env`, moving the address in `/etc/network/interfaces`, and
+running the installer again. Once a node is on
 its adapter, turn its Wi-Fi off, since two ports on the same home subnet
 confuse routing.
 
