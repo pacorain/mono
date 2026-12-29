@@ -16,12 +16,17 @@ install.sh             Installs it on a node, by hand, as root
 
 ## The home port
 
-Each gateway node has a USB ethernet adapter (Acer 2.5 Gb/s) cabled to the
-eero node on top of the lab, as its own way onto the home network. `eno1`
-stays on the lab switch, and the lab switch stays lab-only. A `.link` file
-names the adapter `home0` on both nodes, so `HOME_IFACE` is the same
-everywhere and no MAC address lives in this repo. rainbow-road's Wi-Fi is
-turned off once its adapter works, since two ports on the same home subnet
+Each gateway node needs its own way onto the home network. The plan is a USB
+ethernet adapter (Acer 2.5 Gb/s) on each node, cabled to the eero node on top
+of the lab, with `eno1` staying on the lab switch. A `.link` file names the
+adapter `home0` on both nodes, so no MAC address lives in this repo.
+
+Until the adapters arrive, Wi-Fi works: set `HOME_IFACE` to the node's Wi-Fi
+port (`wlp2s0` on rainbow-road; `iw dev` shows Peach Beach's, if it has one)
+and skip the adapter steps. Moving to the adapter later is a change to
+`HOME_IFACE` in `nodes/<hostname>.env`, moving the address in
+`/etc/network/interfaces`, and running the installer again. Once a node is on
+its adapter, turn its Wi-Fi off, since two ports on the same home subnet
 confuse routing.
 
 ## NAT and port forwards
@@ -52,6 +57,10 @@ gateway node. The task "Manage rainbow-road port forwards from mono" can reuse
 this file and script to deploy from CI.
 
 ## Wiring the adapters, at the desk
+
+On Wi-Fi instead: skip steps 1, 2 and 5 and the eero device moves, use the Wi-Fi
+port wherever these steps say `home0`, and on Peach Beach join the home Wi-Fi
+the same way rainbow-road does (the password stays on the host).
 
 Have a screen and keyboard on rainbow-road. Don't warm-reboot rainbow-road
 for any of this (that's what sticks `eno1`); everything below works without a
