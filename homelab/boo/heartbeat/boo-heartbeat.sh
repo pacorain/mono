@@ -4,7 +4,7 @@
 set -u
 
 PUSH_URL=""                                  # http://<boo>:3001/api/push/<token>
-PEERS="10.11.0.1 10.11.0.2 10.11.0.3 10.11.0.4 10.11.0.5"
+PEERS="10.11.0.1 10.11.0.2 10.11.0.3 10.11.0.4 10.11.0.5 10.11.0.6"
 IFACE=""                                     # Empty: vmbr0's physical port
 MIN_SPEED=1000                               # Mb/s; Dec 21's card fell to 10
 STATE=/var/lib/boo-heartbeat

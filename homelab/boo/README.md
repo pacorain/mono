@@ -43,7 +43,8 @@ deploys over the tailnet on merge, like lakitu.
 | Group | Check | Why |
 | --- | --- | --- |
 | Lab | ping Pyrogeddon `10.11.1.11` | If this fails, every Lab check fails with it |
-| Lab | ping and web UI (8006) for `10.11.0.1` to `.5` | Each Proxmox node. Only `.1` is named (rainbow-road); rename the rest in their files |
+| Lab | ping and web UI (8006) for rainbow-road (`10.11.0.6`) and `10.11.0.2` to `.5` | Each Proxmox node. Only rainbow-road is named; rename the rest in their files |
+| Lab | ping the gateway `10.11.0.1` | Whichever of rainbow-road or Peach Beach holds it (#54) |
 | Lab | luigi DNS | Asks `10.11.0.67` for `parakarry.lab.rwhq.net` |
 | Lab | cheep-cheep 443 | Nginx Proxy Manager |
 | Lab | goomba `/healthz` | The calendar connector, straight to the container |

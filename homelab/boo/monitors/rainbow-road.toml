@@ -1,6 +1,6 @@
-# rainbow-road is also the lab's gateway, so its NIC going quiet takes everything down.
+# rainbow-road's own address after the gateway move (#54).
 type = "ping"
 name = "rainbow-road"
 parent_name = "lab"
-hostname = "10.11.0.1"
+hostname = "10.11.0.6"
 interval = 60

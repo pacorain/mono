@@ -1,0 +1,7 @@
+# The lab's gateway (keepalived, #54), held by rainbow-road or Peach Beach.
+# If this is down, neither gateway node has it.
+type = "ping"
+name = "Lab gateway (10.11.0.1)"
+parent_name = "lab"
+hostname = "10.11.0.1"
+interval = 60
