@@ -43,8 +43,10 @@ resource "proxmox_virtual_environment_container" "beepo" {
     type = "shell"
   }
 
+  # sherbert-land is an ARM node; must match the template below.
   cpu {
-    cores = 2
+    architecture = "arm64"
+    cores        = 2
   }
 
   # Each Pi run is a Node process; this leaves room for a couple at once.
@@ -54,13 +56,13 @@ resource "proxmox_virtual_environment_container" "beepo" {
   }
 
   operating_system {
-    # Same template as goomba. `local` storage is per node, so it has to be
-    # downloaded on sherbert-land first (see ../README.md).
+    # The arm64 build, already on sherbert-land. `local` storage is per
+    # node, so a move to another node needs its own download.
     template_file_id = "local:vztmpl/${local.debian_template}"
     type             = "debian"
   }
 }
 
 locals {
-  debian_template = "debian-13-standard_13.1-2_amd64.tar.zst"
+  debian_template = "debian-13-standard_13.6-1_arm64.tar.zst"
 }
