@@ -6,9 +6,9 @@ After=network-online.target
 [Service]
 Type=oneshot
 ExecStart=/usr/local/sbin/lab-ddns
-# Runs as a throwaway user that can read the key and its own state, nothing else.
+# Runs as a throwaway user that can read its credentials (a drop-in from
+# install.sh: key.conf or tpm.conf) and its own state, nothing else.
 DynamicUser=yes
-LoadCredential=route53:/etc/lab-ddns/route53
 StateDirectory=lab-ddns
 ProtectSystem=strict
 ProtectHome=yes

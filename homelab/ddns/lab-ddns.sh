@@ -5,7 +5,9 @@ set -eu
 set -f # NAMES has a literal *.
 
 conf=${LAB_DDNS_CONF:-/etc/lab-ddns/lab-ddns.env}
-creds=${CREDENTIALS_DIRECTORY:-/etc/lab-ddns}/route53
+creds=${CREDENTIALS_DIRECTORY:-/etc/lab-ddns}
+ra_conf=${LAB_DDNS_RA_CONF:-/etc/lab-ddns/rolesanywhere.env}
+helper=${AWS_SIGNING_HELPER:-/usr/local/bin/aws_signing_helper}
 state=${STATE_DIRECTORY:-/var/lib/lab-ddns}
 endpoint=${ROUTE53_ENDPOINT:-https://route53.amazonaws.com}
 # shellcheck source=SCRIPTDIR/lab-ddns.env
@@ -16,17 +18,37 @@ endpoint=${ROUTE53_ENDPOINT:-https://route53.amazonaws.com}
 log() { echo "$*" >&2; }
 die() { log "$*"; exit 1; }
 
-key_id=$(sed -n 's/^AWS_ACCESS_KEY_ID=//p' "$creds")
-secret=$(sed -n 's/^AWS_SECRET_ACCESS_KEY=//p' "$creds")
-[ -n "$key_id" ] && [ -n "$secret" ] || die "No access key in $creds"
-
 mkdir -p "$state"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-# Route53 call, signed by curl. The key goes in on stdin, not the command line.
+json_field() { sed -n "s/.*\"$1\" *: *\"\([^\"]*\)\".*/\1/p" "$tmp/session.json"; }
+
+# Sets key_id, secret and token: 15-minute credentials from the TPM key
+# (IAM Roles Anywhere) if the node has a certificate, else the access key.
+load_creds() {
+  if [ -s "$creds/node.pem" ]; then
+    # shellcheck source=/dev/null
+    . "$ra_conf"
+    "$helper" credential-process --certificate "$creds/node.pem" --private-key "$creds/node.tss.pem" \
+      --trust-anchor-arn "$TRUST_ANCHOR_ARN" --profile-arn "$PROFILE_ARN" --role-arn "$ROLE_ARN" \
+      --session-duration 900 > "$tmp/session.json" || die "Roles Anywhere sign-in failed"
+    key_id=$(json_field AccessKeyId)
+    secret=$(json_field SecretAccessKey)
+    token=$(json_field SessionToken)
+  else
+    key_id=$(sed -n 's/^AWS_ACCESS_KEY_ID=//p' "$creds/route53" 2>/dev/null || true)
+    secret=$(sed -n 's/^AWS_SECRET_ACCESS_KEY=//p' "$creds/route53" 2>/dev/null || true)
+    token=
+  fi
+  [ -n "$key_id" ] && [ -n "$secret" ] || die "No AWS credentials: set up a key or the TPM (README)"
+}
+
+# Route53 call, signed by curl. Secrets go in on stdin, not the command line.
 r53() {
-  printf 'user = "%s:%s"\n' "$key_id" "$secret" |
+  { printf 'user = "%s:%s"\n' "$key_id" "$secret"
+    [ -z "$token" ] || printf 'header = "x-amz-security-token: %s"\n' "$token"
+  } |
     curl -sS --fail-with-body --max-time 30 -K - \
       --aws-sigv4 "aws:amz:us-east-1:route53" -X "$1" ${3:+-H "Content-Type: text/xml" --data-binary "@$3"} \
       "$endpoint$2"
@@ -68,6 +90,7 @@ zone_id() {
 }
 
 upsert() {
+  load_creds
   {
     echo '<?xml version="1.0" encoding="UTF-8"?>'
     echo '<ChangeResourceRecordSetsRequest xmlns="https://route53.amazonaws.com/doc/2013-04-01/">'

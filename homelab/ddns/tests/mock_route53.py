@@ -27,7 +27,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def _signed(self):
         auth = self.headers.get("Authorization", "")
-        return auth.startswith("AWS4-HMAC-SHA256 Credential=AKIDTEST/") and "/us-east-1/route53/aws4_request" in auth
+        token = self.headers.get("X-Amz-Security-Token")
+        if token and "x-amz-security-token" not in auth:
+            return False
+        key = "ASIATEMP" if token == "TEMPTOKEN" else "AKIDTEST"
+        return auth.startswith(f"AWS4-HMAC-SHA256 Credential={key}/") and "/us-east-1/route53/aws4_request" in auth
 
     def do_GET(self):
         if self.path.startswith("/ip/"):
@@ -40,7 +44,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self):
         body = self.rfile.read(int(self.headers["Content-Length"])).decode()
-        self._log(f"POST {self.path} " + body.replace("\n", ""))
+        token = self.headers.get("X-Amz-Security-Token", "-")
+        self._log(f"POST {self.path} token={token} " + body.replace("\n", ""))
         if self.path == "/2013-04-01/hostedzone/ZTEST/rrset" and self._signed():
             return self._send(200, CHANGE)
         self._send(403, "<Error>unsigned or unknown</Error>")

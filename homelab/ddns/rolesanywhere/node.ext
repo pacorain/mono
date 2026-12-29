@@ -1,0 +1,4 @@
+# Extensions for a gateway node's certificate (README, "Sign in with the TPM").
+basicConstraints=critical,CA:FALSE
+keyUsage=critical,digitalSignature
+extendedKeyUsage=clientAuth
