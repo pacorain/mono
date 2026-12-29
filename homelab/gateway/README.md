@@ -17,12 +17,17 @@ install.sh             Installs it on a node, by hand, as root
 
 ## The home port
 
-Each gateway node has a USB ethernet adapter (Acer 2.5 Gb/s) cabled to the
-eero node on top of the lab, as its own way onto the home network. `eno1`
-stays on the lab switch, and the lab switch stays lab-only. A `.link` file
-names the adapter `home0` on both nodes, so `HOME_IFACE` is the same
-everywhere and no MAC address lives in this repo. rainbow-road's Wi-Fi is
-turned off once its adapter works, since two ports on the same home subnet
+Each gateway node needs its own way onto the home network. The plan is a USB
+ethernet adapter (Acer 2.5 Gb/s) on each node, cabled to the eero node on top
+of the lab, with `eno1` staying on the lab switch. A `.link` file names the
+adapter `home0` on both nodes, so no MAC address lives in this repo.
+
+Until the adapters arrive, Wi-Fi works: set `HOME_IFACE` to the node's Wi-Fi
+port (`wlp2s0` on rainbow-road; `iw dev` shows Peach Beach's, if it has one)
+and skip the adapter steps. Moving to the adapter later is a change to
+`HOME_IFACE` in `nodes/<hostname>.env`, moving the address in
+`/etc/network/interfaces`, and running the installer again. Once a node is on
+its adapter, turn its Wi-Fi off, since two ports on the same home subnet
 confuse routing.
 
 ## NAT and port forwards
@@ -53,6 +58,10 @@ gateway node. The task "Manage rainbow-road port forwards from mono" can reuse
 this file and script to deploy from CI.
 
 ## Wiring the adapters, at the desk
+
+On Wi-Fi instead: skip steps 1, 2, 6, 8 and 9, use the node's Wi-Fi
+port wherever these steps say `home0`, and on Peach Beach join the home Wi-Fi
+the same way rainbow-road does (the password stays on the host).
 
 Have a screen and keyboard on rainbow-road. Don't warm-reboot rainbow-road
 for any of this (that's what sticks `eno1`); everything below works without a
@@ -126,8 +135,8 @@ Do this after both adapters are wired (above). rainbow-road and Peach Beach
 both run keepalived. Whichever is active holds both gateway addresses:
 
 - `10.11.0.1` on `vmbr0`, the gateway every lab device already uses.
-- `192.168.5.100` on `home0`, where the eero forwards to and home devices send
-  DNS.
+- `192.168.5.100` on the home port (`HOME_IFACE`), where the eero forwards to
+  and home devices send DNS.
 
 rainbow-road (priority 150) holds them normally. Peach Beach (100) takes them
 within a few seconds when it stops hearing rainbow-road. Nothing in the lab
@@ -138,7 +147,7 @@ needs a new gateway.
   moves, and again every minute.
 - **Health check** (`lab-gateway-check`, every 5 s, 3 failures in a row): fails
   when the lab port's RX counter stops moving, when no other node answers on
-  `vmbr0`, or when the eero doesn't answer on `home0`. A failing node gives up
+  `vmbr0`, or when the eero doesn't answer on the home port. A failing node gives up
   both addresses and stops announcing. This matters on rainbow-road: on Dec 21
   and 23 its home side was fine while `eno1` received nothing, so without the
   check it would keep 192.168.5.100 and send home traffic into the stuck card.
@@ -157,6 +166,11 @@ What to expect:
   (`pve-firewall status`), allow protocol 112 (VRRP) on `vmbr0`.
 - **If both checks fail** (the eero rebooting, or the lab switch down), neither
   node holds the gateway until one passes again. The lab still talks to itself.
+- **On Wi-Fi**, the address moves to Peach Beach's Wi-Fi MAC. Most access
+  points accept that from the gratuitous ARP, but if home devices can't reach
+  192.168.5.100 after a failover, the eero is holding on to the old MAC. A
+  Wi-Fi blip of 15 s or more also counts as a failure and moves the addresses.
+  Turning off Wi-Fi power saving (`iw dev <port> set power_save off`) helps.
 - **SSH to 10.11.0.1** lands on whichever node is active, so after a failover
   your SSH client will warn about a changed host key. Use the nodes' own
   addresses for SSH.
@@ -199,8 +213,8 @@ Do steps 1 to 3 at the desk, with a screen and keyboard on rainbow-road.
    `apt install keepalived` (it starts with no config and does nothing), then
    write its config without starting it:
    `curl -fsSL https://raw.githubusercontent.com/pacorain/mono/main/homelab/gateway/install.sh | sh -s -- --no-start`.
-   In `/etc/network/interfaces`, set `vmbr0` to `10.11.0.6/22` and `home0` to
-   `192.168.5.102/22`. Then `ifreload -a && systemctl restart keepalived`.
+   In `/etc/network/interfaces`, set `vmbr0` to `10.11.0.6/22` and the home port
+   to `192.168.5.102/22`. Then `ifreload -a && systemctl restart keepalived`.
    The lab has no gateway for a few seconds. `ip -4 addr` should show both
    gateway addresses back, and `journalctl -u keepalived` "Entering MASTER
    STATE".
