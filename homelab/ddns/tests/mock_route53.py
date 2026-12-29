@@ -1,7 +1,4 @@
-"""Stand-in for Route53 and the IP sources, for tests/run.sh.
-
-Serves /ip/<n> from $MOCK_DIR/ip<n>, logs every request to $MOCK_DIR/requests.
-"""
+"""Stand-in for Route53, for tests/run.sh. Logs every request to $MOCK_DIR/requests."""
 import http.server
 import os
 import sys
@@ -34,9 +31,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
         return auth.startswith(f"AWS4-HMAC-SHA256 Credential={key}/") and "/us-east-1/route53/aws4_request" in auth
 
     def do_GET(self):
-        if self.path.startswith("/ip/"):
-            with open(os.path.join(DIR, "ip" + self.path[4:])) as f:
-                return self._send(200, f.read())
         self._log(f"GET {self.path}")
         if self.path.startswith("/2013-04-01/hostedzonesbyname?") and self._signed():
             return self._send(200, ZONES)

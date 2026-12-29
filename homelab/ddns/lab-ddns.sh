@@ -13,7 +13,10 @@ endpoint=${ROUTE53_ENDPOINT:-https://route53.amazonaws.com}
 # shellcheck source=SCRIPTDIR/lab-ddns.env
 . "$conf"
 : "${ZONE:?}" "${NAMES:?}" "${TTL:=60}" "${REFRESH_MINUTES:=360}"
-: "${IP_SOURCES:=https://checkip.amazonaws.com https://api.ipify.org https://icanhazip.com}"
+upnpc=${UPNPC:-upnpc}
+# Ask the eero on the port facing home (the gateway's HOME_IFACE).
+gateway_env=${LAB_GATEWAY_NODE_ENV:-/etc/lab-gateway/node.env}
+: "${UPNP_IFACE:=$(sed -n 's/^HOME_IFACE=//p' "$gateway_env" 2>/dev/null || true)}"
 
 log() { echo "$*" >&2; }
 die() { log "$*"; exit 1; }
@@ -69,13 +72,12 @@ public_ipv4() {
     exit 0 } { exit 1 }'
 }
 
-# The home IP, if at least two sources agree, so one bad answer can't move DNS.
+# The home IP: the eero's WAN address, read over UPnP. This assumes it's the
+# public one (no carrier NAT); public_ipv4 refuses it if that ever changes.
 home_ip() {
-  for url in $IP_SOURCES; do
-    ip=$(curl -4 -fsS --max-time 10 "$url" | tr -d ' \r\n')
-    [ -n "$ip" ] || { log "No answer from $url"; continue; }
-    if public_ipv4 "$ip"; then echo "$ip"; else log "Ignoring '$ip' from $url"; fi
-  done | sort | uniq -c | sort -rn | awk 'NR == 1 && $1 >= 2 { print $2 }'
+  out=$(timeout 30 "$upnpc" ${UPNP_IFACE:+-m "$UPNP_IFACE"} -s 2>&1) || { log "upnpc failed: $(echo "$out" | tail -n 1)"; return 0; }
+  ip=$(echo "$out" | sed -n 's/^ExternalIPAddress = //p' | head -n 1)
+  if public_ipv4 "$ip"; then echo "$ip"; else log "The eero reports '$ip', which isn't a public address"; fi
 }
 
 zone_id() {
@@ -108,7 +110,7 @@ upsert() {
 }
 
 ip=$(home_ip)
-[ -n "$ip" ] || die "Couldn't get two matching public IPs from: $IP_SOURCES"
+[ -n "$ip" ] || die "Couldn't get a public IP from the eero"
 last=$(cat "$state/last-ip" 2>/dev/null || true)
 
 # Unchanged and written recently: nothing to do. Otherwise write it again,

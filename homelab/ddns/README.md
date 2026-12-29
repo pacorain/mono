@@ -18,9 +18,8 @@ tests/            run.sh runs the updater against a fake Route53
 
 ## How it works
 
-Every 5 minutes it asks three services for the public IPv4 address
-(checkip.amazonaws.com, api.ipify.org, icanhazip.com) and goes on only if two
-give the same public address, so one wrong answer can't move DNS. If the
+Every 5 minutes it asks the eero for its WAN address over UPnP (`upnpc -s`,
+on the node's home port), with no outside service involved. If the
 address changed, or it's been 6 hours since it last wrote the records, it
 UPSERTs the A records in `NAMES` in one change, with a TTL of 60 seconds. Otherwise it
 does nothing.
@@ -49,6 +48,18 @@ stdin, so they never show in `ps`. It signs in one of two ways:
   a read-only system. Key files stay root-only; systemd hands the service a
   copy (`LoadCredential`). In TPM mode it can also open `/dev/tpmrm0`, and no
   other device.
+
+### The eero's address is the public one
+
+lab-ddns assumes the eero's WAN address is the address the internet sees,
+which holds as long as Frontier doesn't put the line behind its own NAT
+(carrier-grade NAT, `100.64.0.0/10`). If that ever happens, the script refuses
+the address and logs `The eero reports '…', which isn't a public address`
+instead of writing it, and DNS stays as it was. With a static IP from
+Frontier, lab-ddns just has nothing to do.
+
+UPnP is on by default on eero (Advanced networking in the eero app). lab-ddns
+only reads the status; it never adds port mappings.
 
 ### Where it runs, and why
 
@@ -112,6 +123,8 @@ then update the item and re-run Parakarry.
 5. **Install on each node**, as root:
 
    ```sh
+   apt install miniupnpc
+   upnpc -m wlp2s0 -s | grep ExternalIPAddress   # the home IP, from the eero
    curl -fsSL https://raw.githubusercontent.com/pacorain/mono/main/homelab/ddns/install.sh | sh
    journalctl -u lab-ddns
    ```
@@ -201,8 +214,9 @@ same way.
 
 - `journalctl -u lab-ddns` shows each run. `systemctl list-timers lab-ddns`
   shows the next one.
-- `Couldn't get two matching public IPs`: the node has no way out, or the
-  services disagree. Nothing changes in DNS until two agree again.
+- `upnpc failed` / `Couldn't get a public IP from the eero`: the node can't
+  find the eero over UPnP. Check UPnP is on in the eero app, and try
+  `upnpc -m <home port> -s` by hand. Nothing changes in DNS until it answers.
 - `Route53 refused the change` with `AccessDenied`: a name in `NAMES` isn't
   in the IAM policy, or the key in `/etc/lab-ddns/route53` is wrong.
 - `Roles Anywhere sign-in failed`: run the helper by hand to see AWS's
@@ -218,8 +232,8 @@ same way.
 sh homelab/ddns/tests/run.sh
 ```
 
-It runs the updater against a fake Route53 and fake IP services: the first
-write, no write when nothing changed, a new IP, sources that disagree,
-private addresses, TPM mode with a stand-in for `aws_signing_helper`, and no
-credentials at all. CI runs it and shellcheck on changes here
+It runs the updater against a fake Route53 and a stand-in for `upnpc`: the first
+write, no write when nothing changed, a new IP, no router answering,
+private, carrier-NAT or garbled addresses, TPM mode with a stand-in for
+`aws_signing_helper`, and no credentials at all. CI runs it and shellcheck on changes here
 (`.github/workflows/ddns.yaml`).

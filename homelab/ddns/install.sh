@@ -11,6 +11,8 @@ helper_url=https://rolesanywhere.amazonaws.com/releases/1.8.7/X86_64/Linux/Amzn2
 helper_sha256=f11193c03ec71aec6f0f7523b734ba8d439f7c85dc09fa77011ea5e67ae33061
 helper=/usr/local/bin/aws_signing_helper
 
+command -v upnpc >/dev/null || { echo "No upnpc: apt install miniupnpc" >&2; exit 1; }
+
 dir=/etc/lab-ddns
 dropins=/etc/systemd/system/lab-ddns.service.d
 if [ -s "$dir/node.pem" ] && [ -s "$dir/node.tss.pem" ] && [ -s "$dir/rolesanywhere.env" ]; then
