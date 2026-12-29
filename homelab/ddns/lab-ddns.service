@@ -1,0 +1,19 @@
+[Unit]
+Description=Point the lab's public DNS at the home IP
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/lab-ddns
+# Runs as a throwaway user that can read the key and its own state, nothing else.
+DynamicUser=yes
+LoadCredential=route53:/etc/lab-ddns/route53
+StateDirectory=lab-ddns
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallFilter=@system-service

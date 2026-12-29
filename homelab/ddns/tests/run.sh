@@ -1,0 +1,59 @@
+#!/bin/sh
+# Runs lab-ddns.sh against mock_route53.py: sh homelab/ddns/tests/run.sh
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+work=$(mktemp -d)
+mock=$(mktemp -d)
+trap 'kill "$pid" 2>/dev/null || true; rm -rf "$work" "$mock"' EXIT
+export NO_PROXY=127.0.0.1 no_proxy=127.0.0.1
+
+MOCK_DIR=$mock python3 -I "$here/mock_route53.py" > "$mock/port" &
+pid=$!
+for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$mock/port" ] && break; sleep 0.2; done
+url=http://127.0.0.1:$(cat "$mock/port")
+
+cat > "$work/env" <<CONF
+ZONE=rwhq.net
+NAMES="goomba.lab.rwhq.net *.lab.rwhq.net"
+TTL=60
+REFRESH_MINUTES=360
+IP_SOURCES="$url/ip/1 $url/ip/2 $url/ip/3"
+CONF
+printf 'AWS_ACCESS_KEY_ID=AKIDTEST\nAWS_SECRET_ACCESS_KEY=secret\n' > "$work/route53"
+# A file named like the wildcard: the script mustn't glob it.
+touch "$work/x.lab.rwhq.net"
+
+run() {
+  (cd "$work" && LAB_DDNS_CONF=$work/env CREDENTIALS_DIRECTORY=$work STATE_DIRECTORY=$work/state \
+    ROUTE53_ENDPOINT=$url sh "$here/../lab-ddns.sh")
+}
+ips() { echo "$1" > "$mock/ip1"; echo "$2" > "$mock/ip2"; echo "$3" > "$mock/ip3"; }
+posts() { grep -c '^POST' "$mock/requests" || true; }
+fail() { echo "FAIL: $*" >&2; exit 1; }
+
+ips 203.0.113.7 203.0.113.7 203.0.113.7
+run || fail "first run"
+[ "$(posts)" = 1 ] || fail "first run should write once"
+grep -q '<Name>goomba.lab.rwhq.net</Name>.*<Value>203.0.113.7</Value>' "$mock/requests" || fail "goomba record"
+grep -q '<Name>\*.lab.rwhq.net</Name>' "$mock/requests" || fail "wildcard record"
+grep -q '<Action>UPSERT</Action>' "$mock/requests" || fail "action"
+[ "$(cat "$work/state/zone-id")" = ZTEST ] || fail "zone id cached"
+
+run || fail "same IP"
+[ "$(posts)" = 1 ] || fail "same IP shouldn't write"
+
+ips 198.51.100.9 198.51.100.9 203.0.113.7
+run || fail "two sources agree"
+[ "$(posts)" = 2 ] || fail "new IP should write"
+tail -n 1 "$mock/requests" | grep -q '198.51.100.9' || fail "new IP value"
+[ "$(grep -c '^GET /2013-04-01/hostedzonesbyname' "$mock/requests")" = 1 ] || fail "zone looked up once"
+
+ips 192.0.2.1 198.51.100.200 10.0.0.1
+if run 2>/dev/null; then fail "disagreeing sources should fail"; fi
+[ "$(posts)" = 2 ] || fail "disagreeing sources shouldn't write"
+
+ips 192.168.4.1 192.168.4.1 100.64.0.1
+if run 2>/dev/null; then fail "private addresses should fail"; fi
+[ "$(posts)" = 2 ] || fail "private addresses shouldn't write"
+
+echo "lab-ddns tests passed"
