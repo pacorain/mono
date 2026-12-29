@@ -34,8 +34,8 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 ips 203.0.113.7 203.0.113.7 203.0.113.7
 run || fail "first run"
 [ "$(posts)" = 1 ] || fail "first run should write once"
-grep -q '<Name>goomba.lab.rwhq.net</Name>.*<Value>203.0.113.7</Value>' "$mock/requests" || fail "goomba record"
-grep -q '<Name>\*.lab.rwhq.net</Name>' "$mock/requests" || fail "wildcard record"
+grep -q '<Name>goomba.lab.rwhq.net</Name>.*<Value>203.0.113.7</Value>' "$mock/requests" || fail "named record"
+grep -q '<Name>\*.lab.rwhq.net</Name>.*<Value>203.0.113.7</Value>' "$mock/requests" || fail "wildcard record"
 grep -q '<Action>UPSERT</Action>' "$mock/requests" || fail "action"
 [ "$(cat "$work/state/zone-id")" = ZTEST ] || fail "zone id cached"
 

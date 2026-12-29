@@ -12,8 +12,8 @@ data "aws_iam_policy_document" "lab_ddns" {
     resources = ["*"]
   }
 
-  # UPSERT of these A records in rwhq.net, nothing else. \052 is the DNS
-  # wildcard, written the way IAM compares it.
+  # UPSERT of the *.lab A record in rwhq.net, nothing else. \052 is the
+  # DNS wildcard, written the way IAM compares it.
   statement {
     sid       = "Route53LabARecords"
     actions   = ["route53:ChangeResourceRecordSets"]
@@ -22,10 +22,7 @@ data "aws_iam_policy_document" "lab_ddns" {
     condition {
       test     = "ForAllValues:StringEquals"
       variable = "route53:ChangeResourceRecordSetsNormalizedRecordNames"
-      values = [
-        "goomba.lab.${var.domain_name}",
-        "\\052.lab.${var.domain_name}",
-      ]
+      values   = ["\\052.lab.${var.domain_name}"]
     }
 
     condition {

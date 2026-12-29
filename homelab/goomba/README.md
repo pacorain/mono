@@ -87,9 +87,8 @@ Nothing secret is in this repo. The service reads `/etc/calendar-bridge/env`
 
 The bridge lives at `https://goomba.lab.rwhq.net`.
 
-1. Public DNS: lab-ddns (`homelab/ddns`) keeps the A record for
-   `goomba.lab.rwhq.net` (and `*.lab.rwhq.net`) on the home IP. Terraform
-   made them at first and now only forgets them (`terraform/dns.tf`).
+1. Public DNS: the `*.lab.rwhq.net` record, which lab-ddns
+   (`homelab/ddns`) keeps on the home IP, answers for `goomba.lab.rwhq.net`.
 2. Home DNS: luigi answers every `lab.rwhq.net` name itself
    (`local=/lab.rwhq.net/`), so at home the public record is never seen.
    luigi's `lab_hosts.hosts` points `goomba` at NPM (`10.11.0.66`), not at

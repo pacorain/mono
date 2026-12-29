@@ -1,8 +1,8 @@
 # lab-ddns
 
 Keeps the lab's public DNS on the home's public IP. When the eero gets a new
-address (as it did after a restart on Dec 29), `goomba.lab.rwhq.net` and
-`*.lab.rwhq.net` follow it within about 5 minutes, with no 1Password item to
+address (as it did after a restart on Dec 29), `*.lab.rwhq.net` (and so
+`goomba.lab.rwhq.net`) follows it within about 5 minutes, with no 1Password item to
 update and no workflow to re-run.
 
 ```
@@ -20,7 +20,7 @@ Every 5 minutes it asks three services for the public IPv4 address
 (checkip.amazonaws.com, api.ipify.org, icanhazip.com) and goes on only if two
 give the same public address, so one wrong answer can't move DNS. If the
 address changed, or it's been 6 hours since it last wrote the records, it
-UPSERTs both A records in one change, with a TTL of 60 seconds. Otherwise it
+UPSERTs the A records in `NAMES` in one change, with a TTL of 60 seconds. Otherwise it
 does nothing.
 
 It signs Route53 calls with `curl --aws-sigv4`, so the node needs nothing but
@@ -29,8 +29,7 @@ curl. The key is passed to curl on stdin, so it never shows in `ps`.
 ### Least privilege
 
 - **IAM:** the `lab-ddns` user (`terraform/bootstrap/lab_ddns.tf`) may find
-  the zone by name and UPSERT A records named `goomba.lab.rwhq.net` and
-  `*.lab.rwhq.net` in `rwhq.net`. It can't delete records, touch other names
+  the zone by name and UPSERT the A record `*.lab.rwhq.net` in `rwhq.net`. It can't delete records, touch other names
   or types, or reach any other zone. To add a name, add it to `NAMES` here and
   to the policy.
 - **On the node:** systemd runs it as a dynamic user with no capabilities and
@@ -54,10 +53,12 @@ On both gateway nodes, rainbow-road and Peach Beach, the same as
 
 ### Terraform
 
-Terraform no longer manages these two records: `homelab/goomba/terraform/dns.tf`
-forgets them with `removed` blocks, without deleting them, so the goomba
-workflow and lab-ddns can't overwrite each other. The goomba plan for this
-change shows both records as "will no longer be managed by Terraform".
+Terraform no longer manages the wildcard: `homelab/goomba/terraform/dns.tf`
+forgets it with a `removed` block, without deleting it, so the goomba
+workflow and lab-ddns can't overwrite each other. The explicit
+`goomba.lab.rwhq.net` record is deleted, because a named record would win
+over the wildcard and go stale. Give a lab name its own record only if it
+should point somewhere else.
 
 ### The `home-public-ip` item
 
@@ -81,8 +82,9 @@ then update the item and re-run Parakarry.
      --title lab-ddns-route53 "username=$id" "credential=$secret"
    ```
 
-3. **Merge this.** The goomba workflow forgets the two records; their values
-   don't change.
+3. **Merge this.** The goomba workflow forgets the wildcard (its value
+   doesn't change) and deletes the goomba record, so goomba resolves through
+   the wildcard from then on.
 4. **Put the key on each gateway node** from a machine with `op` and SSH to
    the nodes (rainbow-road `10.11.0.6`, Peach Beach `10.11.0.2`):
 
