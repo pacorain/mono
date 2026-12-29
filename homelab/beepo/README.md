@@ -1,9 +1,7 @@
 # Beepo
 
-Beepo is my always-on agent: a small Go service (SQLite inbox, timers,
-outbox) that starts Pi over RPC for each run and calls the Anthropic API.
-The code lives in the `pacorain/beepo` repo. This folder only holds its
-container.
+Beepo is my personal always-on agent.
+The code lives in the `pacorain/beepo` repo. This folder holds its container.
 
 ## Layout
 
