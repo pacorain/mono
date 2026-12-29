@@ -46,9 +46,9 @@ the PR before it reaches a node.
 
    The last line should print "forwards unchanged". If Pyrogeddon isn't how CI
    reaches the lab, set `LABGW_DEPLOY_FROM=<address>` before `sh`.
-3. **Let CI reach the node.** rainbow-road's own address (10.11.0.6, after step
-   2 of the failover in `../README.md`) is in the tailnet policy. For Peach
-   Beach, add its own lab address there and to the policy's `tag:ci` test.
+3. **Let CI reach the node.** The tailnet policy already lets CI reach port 22
+   on both nodes' own addresses: Peach Beach (10.11.0.2) and rainbow-road
+   (10.11.0.6, after step 2 of the failover in `../README.md`).
 4. **Turn it on.** Uncomment the node's line in `targets` in a PR. When it
    merges, the workflow deploys, saving the node's host key in 1Password on
    first sight (`lab-gateway-<host>-ssh-host-key`).
