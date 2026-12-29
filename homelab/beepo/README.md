@@ -30,12 +30,12 @@ Nothing secret is in this repo. In the vault Terraform already writes to
 ## Before merging
 
 1. Check `10.11.0.75` is free (`ping` it from the lab).
-2. sherbert-land needs the Debian 13 template goomba uses (`local` storage
+2. sherbert-land needs the Debian 13 template (`local` storage
    is per node). On sherbert-land:
 
    ```sh
    pveam update
-   pveam download local debian-13-standard_13.1-2_amd64.tar.zst
+   pveam download local debian-13-standard_13.6-1_amd64.tar.zst
    ```
 
    If the listed name differs, download that one and update

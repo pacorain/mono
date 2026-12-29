@@ -54,13 +54,13 @@ resource "proxmox_virtual_environment_container" "beepo" {
   }
 
   operating_system {
-    # Same template as goomba. `local` storage is per node, so it has to be
-    # downloaded on sherbert-land first (see ../README.md).
+    # Newer than goomba's 13.1-2. `local` storage is per node, so it has
+    # to be downloaded on sherbert-land first (see ../README.md).
     template_file_id = "local:vztmpl/${local.debian_template}"
     type             = "debian"
   }
 }
 
 locals {
-  debian_template = "debian-13-standard_13.1-2_amd64.tar.zst"
+  debian_template = "debian-13-standard_13.6-1_amd64.tar.zst"
 }
