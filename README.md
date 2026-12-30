@@ -24,6 +24,7 @@ There are a handful of components translating this repo into my Homelab. Here is
 ```mermaid
 flowchart LR
   dev([Me]) -->|PR / merge| gh[GitHub: pacorain/mono]
+  ai([Claude]) -->|PR| gh
 
   subgraph GHA[GitHub Actions runner]
     plan[terraform plan<br/>on PR]
@@ -62,7 +63,7 @@ flowchart LR
   apply --> ts
   deploy --> ts
   ts -->|Proxmox API| pve
-  ts -->|SSH, pinned host key| service
+  ts -->|SSH| service
   pve -->|creates| service
 
   internet([Internet]) -->|HTTPS 443| r53

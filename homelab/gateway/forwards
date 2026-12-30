@@ -1,0 +1,7 @@
+# Ports on the home address (HOME_VIP) that go into the lab.
+# proto  port(s)  lab address
+tcp      80       10.11.0.66   # cheep-cheep, Nginx Proxy Manager
+tcp      443      10.11.0.66
+tcp      81       10.11.0.66   # NPM admin
+udp      53       10.11.0.67   # luigi DNS for home devices
+tcp      53       10.11.0.67

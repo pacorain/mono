@@ -1,0 +1,11 @@
+[Unit]
+Description=Lab gateway NAT and port forwards
+After=netfilter-persistent.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/lab-gateway-nat
+
+[Install]
+WantedBy=multi-user.target
