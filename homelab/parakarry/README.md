@@ -15,6 +15,7 @@ terraform/   The Debian 13 LXC (10.11.0.73), its root password, the Stalwart acc
 deploy/      systemd unit, env file, provision script
 stalwart/    config.json (where the data lives) and plan.ndjson.tpl (everything else), see stalwart/README.md
 sieve/       Mail rules, one day deployed per mailbox; see sieve/README.md
+BACKUPS.md   Nightly encrypted backups to S3, and how to restore one
 ```
 
 CI is `.github/workflows/parakarry.yaml`: on PRs it checks the plan file and
@@ -28,6 +29,7 @@ runs `terraform plan`; on `main` it applies, then deploys Stalwart:
    run (only in `/run/stalwart-deploy.env`), and apply the plan with
    `stalwart-cli` through an SSH tunnel.
 4. Remove that file, restart normally, and check ports 8080, 25 and 993.
+5. Take a backup and wait for it to reach S3 (see `BACKUPS.md`).
 
 So every deploy has a few seconds of downtime, and the plan runs in full
 each time.
@@ -46,6 +48,8 @@ Nothing secret is in this repo. In the vault Terraform already writes to
 | `parakarry-domains` (optional) | You | Extra mail domains, one per line in the note; see `stalwart/README.md` |
 | `parakarry-route53` | You | Access key for the `parakarry-stalwart-dns` IAM user (username = key ID, credential = secret): Stalwart's certificate and DKIM records |
 | `lakitu-tailnet-ip` | Lakitu's deploy | Where Stalwart hands outgoing mail (Postfix on lakitu, port 2525) |
+| `parakarry-backup-s3` | You | Access key for the `parakarry-mail-backup` IAM user, plus a `bucket` field: where backups go (`BACKUPS.md`) |
+| `parakarry-backup-key` | First deploy | Encrypts the backups; the only way to read them. Never edit or delete it |
 
 ## Steps to set it up
 
