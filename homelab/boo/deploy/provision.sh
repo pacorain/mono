@@ -13,4 +13,4 @@ fi
 systemctl enable --quiet --now docker
 
 install -d -m 0755 /opt/boo
-install -d -m 0700 /etc/boo /etc/boo/autokuma /var/lib/uptime-kuma /var/lib/autokuma
+install -d -m 0700 /etc/boo /etc/boo/autokuma /var/lib/uptime-kuma /var/lib/autokuma /var/lib/caddy

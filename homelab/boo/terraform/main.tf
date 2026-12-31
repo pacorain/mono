@@ -45,10 +45,20 @@ resource "digitalocean_droplet" "boo" {
   }
 }
 
-# Nothing comes in from the internet. SSH and the web UI are tailnet only.
+# Web on 80/443 for https://boo.rwhq.net (Caddy, once the admin exists).
+# SSH stays tailnet only.
 resource "digitalocean_firewall" "boo" {
   name        = "boo"
   droplet_ids = [digitalocean_droplet.boo.id]
+
+  dynamic "inbound_rule" {
+    for_each = ["80", "443"]
+    content {
+      protocol         = "tcp"
+      port_range       = inbound_rule.value
+      source_addresses = ["0.0.0.0/0", "::/0"]
+    }
+  }
 
   # Lets Tailscale connect directly instead of through a relay.
   inbound_rule {

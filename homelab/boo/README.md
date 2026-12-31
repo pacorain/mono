@@ -20,14 +20,18 @@ Uptime Kuma 2.
 ## How it's built
 
 - **Droplet** (`terraform/`): Debian 13, joins the tailnet as `tag:boo` on
-  first boot. The DigitalOcean firewall lets nothing in but Tailscale's UDP
-  port, so SSH and the web UI are tailnet only.
+  first boot. The DigitalOcean firewall lets in Tailscale's UDP port and web
+  on 80/443; SSH is tailnet only. `boo.rwhq.net` points at it (Route53).
 - **Tailnet** (`../tailnet/policy.hujson`): boo may ping the Proxmox nodes and
   Pyrogeddon and reach a few ports (8006, luigi's 53, NPM's 443, goomba's
   8000, parakarry's 25/443/993). No SSH anywhere. Tailscale DNS is off on boo,
   so `mail.rwhq.net` is checked the way the internet sees it.
 - **Uptime Kuma** (`deploy/compose.yaml`): host networking, listening only on
   boo's tailnet IP, port 3001. Data in `/var/lib/uptime-kuma`.
+- **Caddy** (`deploy/Caddyfile`): serves `https://boo.rwhq.net` with a Let's
+  Encrypt certificate and passes it to Uptime Kuma. It starts only once the
+  `boo-kuma-admin` item exists, so the first-run "create admin" page is never
+  on the internet.
 - **Monitors in code** (`monitors/`): [AutoKuma](https://github.com/BigBoot/AutoKuma)
   reads one TOML file per monitor and keeps Uptime Kuma in step. The file name
   is the monitor's ID; deleting a file deletes the monitor. Monitors you add
@@ -118,9 +122,12 @@ job's copy step and add its ID to `notification_name_list` in
    the user name and password as a Login item `boo-kuma-admin` in that vault.
 5. Subscribe to the `boo-ntfy-topic` value in the ntfy app on your phone.
 6. Run the Boo workflow again (Actions, Boo, Run workflow). It turns on
-   AutoKuma, which makes the monitors and the `alerts` notification.
+   AutoKuma, which makes the monitors and the `alerts` notification, and
+   Caddy, which opens `https://boo.rwhq.net`.
 7. In the UI, use the `alerts` notification's Test button to check that your
-   phone buzzes.
+   phone buzzes. While there, turn on two-factor sign-in (Settings,
+   Security), since the login page is now public, and set Settings, Reverse
+   Proxy, Trust Proxy to Yes so logs show real visitor addresses.
 8. On each Proxmox node, as root, run the install line with the `push_url`
    field from that node's `boo-push-<node>` item (CI makes them on deploy):
 

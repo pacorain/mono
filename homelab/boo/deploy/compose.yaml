@@ -1,4 +1,4 @@
-# Uptime Kuma and AutoKuma, which keeps the monitors in ../monitors in sync.
+# Uptime Kuma, AutoKuma (keeps ../monitors in sync) and Caddy (public HTTPS).
 # CI writes KUMA_HOST (boo's tailnet IP) to .env next to this file.
 
 services:
@@ -9,7 +9,7 @@ services:
     # Host networking, so checks go out through the tailnet's subnet route.
     network_mode: host
     environment:
-      # Listen on the tailnet only; the DigitalOcean firewall is the backstop.
+      # Listen on the tailnet only; Caddy is the public way in.
       UPTIME_KUMA_HOST: ${KUMA_HOST:?KUMA_HOST is boo's tailnet IP}
       UPTIME_KUMA_PORT: "3001"
     volumes:
@@ -50,3 +50,16 @@ services:
     volumes:
       - /etc/boo/autokuma:/config:ro
       - /var/lib/autokuma:/data
+
+  caddy:
+    image: caddy:2.11.9
+    # Off until the admin account exists, so nobody else can claim it.
+    profiles: [public]
+    restart: unless-stopped
+    network_mode: host
+    depends_on: [uptime-kuma]
+    environment:
+      KUMA_HOST: ${KUMA_HOST}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - /var/lib/caddy:/data
