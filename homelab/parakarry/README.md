@@ -28,7 +28,9 @@ runs `terraform plan`; on `main` it applies, then deploys Stalwart:
 3. Restart Stalwart in recovery mode with an admin login made up for this
    run (only in `/run/stalwart-deploy.env`), and apply the plan with
    `stalwart-cli` through an SSH tunnel.
-4. Remove that file, restart normally, and check ports 8080, 25 and 993.
+4. Swap that file for `STALWART_UPDATE_ROLE_PERMISSIONS=true`, restart
+   normally, check ports 8080, 25 and 993, then remove the file. The flag
+   gives the default roles any permissions a new Stalwart version adds.
 5. Take a backup and wait for it to reach S3 (see `BACKUPS.md`).
 
 So every deploy has a few seconds of downtime, and the plan runs in full
@@ -130,3 +132,12 @@ through lakitu as soon as this deploys.
   mode", Stalwart may still be in recovery mode with the throwaway login:
   `rm -f /run/stalwart-deploy.env && systemctl restart stalwart` (a reboot
   does the same, since `/run` is cleared).
+
+## Upgrading Stalwart
+
+Change the version and sha256 pins at the top of the workflow, for the
+server and the CLI. Read the upgrade notes in Stalwart's CHANGELOG for every
+version in between first. The deploy already restarts with
+`STALWART_UPDATE_ROLE_PERMISSIONS=true`, and Stalwart fetches the newest
+2.x web admin by itself on start. After a big jump, test that an older
+backup still restores (see `BACKUPS.md`).
