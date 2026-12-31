@@ -2,7 +2,7 @@
 # usually means the home connection or the port forward.
 type = "http"
 name = "goomba.lab.rwhq.net (home internet)"
-parent_name = "internet"
+parent_name = "services"
 url = "https://goomba.lab.rwhq.net/healthz"
 expiry_notification = true
 interval = 60

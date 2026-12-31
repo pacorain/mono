@@ -31,21 +31,23 @@ services:
       AUTOKUMA__DOCKER__ENABLED: "false"
       # The repo is the source of truth: a deleted file deletes its monitor.
       AUTOKUMA__ON_DELETE: delete
+      # Only the Homelab group alerts (monitors/lab.toml); checks retry
+      # three times a minute apart, so a short blip stays quiet.
       AUTOKUMA__DEFAULT_SETTINGS: |-
-        ping.notification_name_list: ["alerts"]
-        port.notification_name_list: ["alerts"]
-        http.notification_name_list: ["alerts"]
-        dns.notification_name_list: ["alerts"]
-        push.notification_name_list: ["alerts"]
-        ping.max_retries: 2
-        port.max_retries: 2
-        http.max_retries: 2
-        dns.max_retries: 2
+        ping.notification_name_list: []
+        port.notification_name_list: []
+        http.notification_name_list: []
+        dns.notification_name_list: []
+        push.notification_name_list: []
+        ping.max_retries: 3
+        port.max_retries: 3
+        http.max_retries: 3
+        dns.max_retries: 3
         push.max_retries: 1
-        ping.retry_interval: 30
-        port.retry_interval: 30
-        http.retry_interval: 30
-        dns.retry_interval: 30
+        ping.retry_interval: 60
+        port.retry_interval: 60
+        http.retry_interval: 60
+        dns.retry_interval: 60
         push.retry_interval: 60
     volumes:
       - /etc/boo/autokuma:/config:ro
