@@ -1,0 +1,7 @@
+# Internet -> lakitu -> tailnet -> Stalwart. Also warns before the cert expires.
+type = "http"
+name = "mail.rwhq.net (through lakitu)"
+parent_name = "internet"
+url = "https://mail.rwhq.net/"
+expiry_notification = true
+interval = 60

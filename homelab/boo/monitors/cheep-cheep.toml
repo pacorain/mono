@@ -1,0 +1,7 @@
+# Nginx Proxy Manager.
+type = "port"
+name = "cheep-cheep (NPM) 443"
+parent_name = "lab"
+hostname = "10.11.0.66"
+port = 443
+interval = 60

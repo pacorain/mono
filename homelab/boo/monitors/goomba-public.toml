@@ -1,0 +1,8 @@
+# Home internet -> port forward -> NPM -> goomba. Down here but up in Lab
+# usually means the home connection or the port forward.
+type = "http"
+name = "goomba.lab.rwhq.net (home internet)"
+parent_name = "internet"
+url = "https://goomba.lab.rwhq.net/healthz"
+expiry_notification = true
+interval = 60

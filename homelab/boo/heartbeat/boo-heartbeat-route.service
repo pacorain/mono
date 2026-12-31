@@ -1,0 +1,13 @@
+[Unit]
+Description=Reach the tailnet (and boo) through Pyrogeddon
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/ip route replace 100.64.0.0/10 via 10.11.1.11
+ExecStop=/usr/sbin/ip route del 100.64.0.0/10 via 10.11.1.11
+
+[Install]
+WantedBy=multi-user.target
