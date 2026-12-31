@@ -52,7 +52,8 @@ Plans can't have comments, so the notes live here.
    The home public IP is allowed too, read at deploy from the 1Password
    item `home-public-ip`: since mail.rwhq.net moved to lakitu, household
    devices arrive from it. If that IP changes, update the item and re-run
-   Parakarry; the old entry stays until deleted in the web admin.
+   Parakarry; the old entry stays until deleted in the web admin. lab-ddns
+   logs each change and can send an ntfy message (`homelab/ddns`).
    It's a bare address, not `/32`: Stalwart saves `/32` as the bare
    address, so the next deploy can't match it and fails on a duplicate.
 7. **Http**: Stalwart takes the client address from the connection itself.
