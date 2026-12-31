@@ -1,5 +1,0 @@
-# Services, inside or behind the lab. Reports to Homelab instead of alerting.
-type = "group"
-name = "Services"
-parent_name = "lab"
-interval = 60

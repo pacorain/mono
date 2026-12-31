@@ -1,7 +1,4 @@
-# The whole homelab. The only group that alerts, so an outage is one message
-# that lists what's down. (ID stays "lab" to keep its history.)
+# The lab itself: nodes, gateway, subnet router and heartbeats. Each service
+# has its own group, and every group alerts. (ID stays "lab" for history.)
 type = "group"
-name = "Homelab"
-notification_name_list = ["alerts"]
-max_retries = 1
-interval = 60
+name = "Homelab infrastructure"
