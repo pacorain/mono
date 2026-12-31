@@ -128,3 +128,6 @@ Tested on Dec 15, 2026 with Stalwart v1.2.3 against a local stand-in for
 S3: a message added before the backup came back after the restore, one
 added after it was gone, and a wrong key was refused before anything was
 written.
+
+Tested again on Dec 30, 2026 after the upgrade to v1.3.2: a backup taken
+by v1.3.2 restored the same way, and so did one taken by v1.2.3.
