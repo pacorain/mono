@@ -1,0 +1,4 @@
+# Gateway nodes CI deploys forwards to: hostname, then the node's own lab address
+# (never 10.11.0.1, which moves between them). Uncomment a node once its setup is done.
+# rainbow-road  10.11.0.6
+# peach-beach   10.11.0.2

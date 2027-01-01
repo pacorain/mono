@@ -54,9 +54,10 @@ Two changes from the hand-written rules on rainbow-road (Dec 20):
   bridge port, so it most likely never matched anything (the FORWARD rule was
   TCP). Add a line to `forwards` if those ports still matter.
 
-To change a forward, edit `forwards` and run the installer again on each
-gateway node. The task "Manage rainbow-road port forwards from mono" can reuse
-this file and script to deploy from CI.
+To change a forward, edit `forwards` in a PR. Once a node is set up for it,
+CI deploys the file there on merge ([deploy/](deploy/README.md)). Until then,
+on each gateway node: fetch `forwards` to `/etc/lab-gateway/forwards` and
+`systemctl restart lab-gateway-nat`.
 
 ## Wiring the adapters, at the desk
 
