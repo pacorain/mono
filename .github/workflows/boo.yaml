@@ -282,6 +282,8 @@ jobs:
           export COMPOSE_PROFILES="$PROFILES"
           $dc pull -q
           $dc up -d --remove-orphans
+          # Caddy's file mount keeps the old copy after install, so restart it if they differ.
+          if [ -n "$($dc ps -q caddy)" ] && ! $dc exec -T caddy cat /etc/caddy/Caddyfile | cmp -s - Caddyfile; then $dc restart caddy; fi
           REMOTE
       - name: Check it's up
         run: |
@@ -293,12 +295,14 @@ jobs:
             done
             docker logs --tail 50 $(docker ps -aqf name=uptime-kuma)
             exit 1'
-      - name: Check https://boo.rwhq.net
+      - name: Check the public names
         if: steps.login.outputs.profiles != ''
         # A new certificate can take a minute; warn rather than fail.
         run: |
-          for _ in $(seq 1 24); do
-            curl -fsS -o /dev/null https://boo.rwhq.net && { echo "https://boo.rwhq.net is up"; exit 0; }
-            sleep 5
+          for host in boo.rwhq.net status.rwhq.net; do
+            for _ in $(seq 1 24); do
+              curl -fsS -o /dev/null "https://$host" && { echo "https://$host is up"; continue 2; }
+              sleep 5
+            done
+            echo "::warning::https://$host didn't answer yet; check Caddy's logs on boo."
           done
-          echo "::warning::https://boo.rwhq.net didn't answer yet; check Caddy's logs on boo."
