@@ -45,7 +45,7 @@ jobs:
               assert json.loads(p.read_text())["type"] == "notification", p
           assert pathlib.Path("notifications/${{ env.ALERTS }}.json.tpl").exists(), "ALERTS has no template"
           nodes = [l for l in pathlib.Path("heartbeat/nodes").read_text().splitlines() if l and not l.startswith("#")]
-          assert nodes and "heartbeats" in ids, "heartbeat needs nodes and its group"
+          assert nodes and ids.get("lab", {}).get("type") == "group", "heartbeats need nodes and the lab group"
           print(f"{len(ids)} monitors OK")
 
   plan:
@@ -241,7 +241,7 @@ jobs:
             if [ "$(op read "op://$VAULT/$item/push_url" 2>/dev/null || true)" != "$url" ]; then
               op item edit "$item" --vault "$VAULT" "push_url[text]=$url" < /dev/null > /dev/null
             fi
-            printf 'type = "push"\nname = "%s"\nparent_name = "heartbeats"\npush_token = "%s"\ninterval = 120\n' \
+            printf 'type = "push"\nname = "%s"\nparent_name = "lab"\npush_token = "%s"\ninterval = 120\n' \
               "$node" "$token" > "$dir/push-$node.toml"
           done
           # Swap the whole folder, so a deleted file deletes its monitor.

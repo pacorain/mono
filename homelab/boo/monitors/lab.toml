@@ -1,3 +1,4 @@
-# Everything inside the house, checked over the tailnet.
+# The lab itself: nodes, gateway, subnet router and heartbeats. Each service
+# has its own group, and every group alerts. (ID stays "lab" for history.)
 type = "group"
-name = "Lab"
+name = "Homelab infrastructure"

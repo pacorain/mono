@@ -36,7 +36,7 @@ Uptime Kuma 2.
   reads one TOML file per monitor and keeps Uptime Kuma in step. The file name
   is the monitor's ID; deleting a file deletes the monitor. Monitors you add
   by hand in the UI are left alone.
-- **Alerts** (`notifications/`): every monitor alerts the `alerts`
+- **Alerts** (`notifications/`): each group alerts the `alerts`
   notification, which CI renders from `notifications/$ALERTS.json.tpl`.
 
 CI checks the compose file and monitors on every PR, then plans, applies and
@@ -44,22 +44,34 @@ deploys over the tailnet on merge, like lakitu.
 
 ## What's watched
 
+One group per service, with the lab's own infrastructure as a service too.
+
 | Group | Check | Why |
 | --- | --- | --- |
-| Lab | ping Pyrogeddon `10.11.1.11` | If this fails, every Lab check fails with it |
-| Lab | ping and web UI (8006) for rainbow-road (`10.11.0.6`) and `10.11.0.2` to `.5` | Each Proxmox node. Only rainbow-road is named; rename the rest in their files |
-| Lab | ping the gateway `10.11.0.1` | Whichever of rainbow-road or Peach Beach holds it (#54) |
-| Lab | luigi DNS | Asks `10.11.0.67` for `parakarry.lab.rwhq.net` |
-| Lab | cheep-cheep 443 | Nginx Proxy Manager |
-| Lab | goomba `/healthz` | The calendar connector, straight to the container |
-| Lab | parakarry 25, 993, 443 | Stalwart on its LAN address |
-| From the internet | `mx.rwhq.net` 25, 465, 587, 993 | lakitu's public ports (HAProxy answers even if parakarry is down) |
-| From the internet | `https://mail.rwhq.net/` | End to end: lakitu, the tailnet and Stalwart |
-| From the internet | `https://goomba.lab.rwhq.net/healthz` | The home internet, the port forward, NPM and goomba |
-| Nodes reporting in | A push from each Proxmox node every minute | See below |
+| Homelab infrastructure | ping Pyrogeddon `10.11.1.11` | If this fails, every lab check fails with it |
+| Homelab infrastructure | ping and web UI (8006) for rainbow-road (`10.11.0.6`) and `10.11.0.2` to `.5` | Each Proxmox node. Only rainbow-road is named; rename the rest in their files |
+| Homelab infrastructure | ping the gateway `10.11.0.1` | Whichever of rainbow-road or Peach Beach holds it (#54) |
+| Homelab infrastructure | a push from each Proxmox node every minute | See below |
+| DNS (luigi) | luigi DNS | Asks `10.11.0.67` for `parakarry.lab.rwhq.net` |
+| Nginx Proxy Manager | cheep-cheep 443 | NPM itself |
+| Calendar connector | goomba `/healthz` | Straight to the container |
+| Calendar connector | `https://goomba.lab.rwhq.net/healthz` | The home internet, the port forward, NPM and goomba |
+| Mail | parakarry 25, 993, 443 | Stalwart on its LAN address |
+| Mail | `https://mail.rwhq.net/` | End to end: lakitu, the tailnet and Stalwart |
+| Mail | `mx.rwhq.net` 25, 465, 587, 993 | lakitu's public ports (HAProxy answers even if parakarry is down) |
 
-Each check runs every 60 seconds (Proxmox web UIs every 120) and alerts after
-two retries 30 seconds apart, so a blip doesn't page you.
+**Alerts:** each group alerts, not each check. A group is down when any check
+in it is down, and Uptime Kuma alerts only when that changes, so a broken
+service is one alert that names its failing checks, plus one "back up". A
+home internet outage takes down every group, so it's one alert per service
+(five today) instead of one per check. To add a service, add a group file
+and point its checks' `parent_name` at it.
+
+Each check runs every 60 seconds (Proxmox web UIs every 120) and counts as
+down after three more failures a minute apart; its group then waits one more
+minute. So an alert comes about 5 minutes into an outage, and a blip shorter
+than that stays quiet. A heartbeat that reports trouble itself skips the
+retries.
 
 ## Heartbeats from the nodes
 
@@ -82,8 +94,8 @@ it today:
 | What you see | Likely cause |
 | --- | --- |
 | One node's push stops; the others report it missing from their peers | That node |
-| Every push stops and every Lab check fails | The lab can't get out: rainbow-road, its Wi-Fi uplink, Pyrogeddon, or the home internet. Can't tell which yet |
-| Every push stops, Lab checks fail, `goomba.lab.rwhq.net` too | Same, but it includes the port forward through rainbow-road |
+| Every push stops and every lab check fails | The lab can't get out: rainbow-road, its Wi-Fi uplink, Pyrogeddon, or the home internet. Can't tell which yet |
+| Every push stops, lab checks fail, `goomba.lab.rwhq.net` too | Same, but it includes the port forward through rainbow-road |
 | Pushes arrive but say down | The node is talking but sees a problem; the message says what |
 
 Once Peach Beach is on the home network (`192.168.5.101`, from the Dec 21

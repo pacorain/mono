@@ -1,7 +1,7 @@
 # luigi answers lab names that only it knows.
 type = "dns"
 name = "luigi DNS"
-parent_name = "lab"
+parent_name = "dns"
 hostname = "parakarry.lab.rwhq.net"
 dns_resolve_server = "10.11.0.67"
 dns_resolve_type = "A"
