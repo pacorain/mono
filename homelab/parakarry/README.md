@@ -48,6 +48,7 @@ Nothing secret is in this repo. In the vault Terraform already writes to
 | `parakarry-admin-password` | Terraform | Nothing now; the old `admin@rwhq.net` login. Safe to remove once `austin@rwhq.net` signs in |
 | `parakarry-ssh-host-key` | First deploy | parakarry's SSH host key, trusted on first sight |
 | `parakarry-domains` (optional) | You | Extra mail domains, one per line in the note; see `stalwart/README.md` |
+| `parakarry-mailrules-token` (optional) | You | Read-only GitHub token for the private `pacorain/mailrules` repo, in the `password` field: private Sieve rules; see `sieve/README.md` |
 | `parakarry-route53` | You | Access key for the `parakarry-stalwart-dns` IAM user (username = key ID, credential = secret): Stalwart's certificate and DKIM records |
 | `lakitu-tailnet-ip` | Lakitu's deploy | Where Stalwart hands outgoing mail (Postfix on lakitu, port 2525) |
 | `parakarry-backup-s3` | You | Access key for the `parakarry-mail-backup` IAM user, plus a `bucket` field: where backups go (`BACKUPS.md`) |

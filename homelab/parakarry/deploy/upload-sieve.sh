@@ -1,14 +1,35 @@
 #!/usr/bin/env bash
 # Uploads a mailbox's Sieve scripts over JMAP and activates main.sieve.
-# Usage: upload-sieve.sh DIR, where DIR is named after the address.
+# Usage: upload-sieve.sh DIR [PRIVATE_DIR]. DIR is named after the address;
+# PRIVATE_DIR holds the mailbox's scripts from the private mailrules repo,
+# which never show in the logs (the Actions logs are public).
 # Needs STALWART_URL and SIEVE_PASSWORD. Scripts removed from DIR stay on
 # the server; delete them in the web admin.
 set -euo pipefail
 
 dir=${1%/}
+private=${2:-}
+private=${private%/}
 user=$(basename "$dir")
 base=${STALWART_URL%/}
 [ -f "$dir/main.sieve" ] || { echo "::error::$dir has no main.sieve"; exit 1; }
+
+files=("$dir"/*.sieve)
+private_names='[]'
+if [ -n "$private" ] && [ -d "$private" ]; then
+  shopt -s nullglob
+  for file in "$private"/*.sieve; do
+    name=$(basename "$file" .sieve)
+    # No names here: a file name can say who a rule is about.
+    if [ -e "$dir/$name.sieve" ]; then
+      echo "::error::A private script for $user has the same name as a public one; rename it in mailrules."
+      exit 1
+    fi
+    files+=("$file")
+    private_names=$(jq -c --arg n "$name" '. + [$n]' <<< "$private_names")
+  done
+  shopt -u nullglob
+fi
 
 # The password goes in a curl config file, not on the command line.
 auth=$(mktemp)
@@ -37,7 +58,7 @@ existing=$(jq -n '{method: "SieveScript/get", args: {ids: null, properties: ["na
   | jmap | jq -c '.list | map({(.name): .id}) | add // {}')
 
 create='{}' update='{}'
-for file in "$dir"/*.sieve; do
+for file in "${files[@]}"; do
   name=$(basename "$file" .sieve)
   blob=$(curl -fsS -K "$auth" -H 'Content-Type: application/sieve' \
     --data-binary @"$file" "$upload" | jq -er .blobId)
@@ -53,9 +74,15 @@ main=$(jq -r '.main // "#main"' <<< "$existing")
 result=$(jq -n --argjson c "$create" --argjson u "$update" --arg m "$main" \
   '{method: "SieveScript/set", args: {create: $c, update: $u, onSuccessActivateScript: $m}}' | jmap)
 # Stalwart checks each script when it's saved; show why one was refused.
-if jq -e '(.notCreated // {}) + (.notUpdated // {}) | length > 0' <<< "$result" > /dev/null; then
+# For a private script, only the kind of error (its reason can quote it).
+refused=$(jq -c --argjson p "$private_names" --argjson e "$existing" '
+  ($e | to_entries | map({(.value): .key}) | add // {}) as $names
+  | (.notCreated // {}) + (.notUpdated // {}) | to_entries
+  | map(($names[.key] // .key) as $n
+        | if ($p | index($n)) then {private: .value.type} else {($n): .value} end)' <<< "$result")
+if [ "$refused" != "[]" ]; then
   echo "::error::Stalwart refused a Sieve script for $user"
-  jq '(.notCreated // {}) + (.notUpdated // {})' <<< "$result"
+  jq . <<< "$refused"
   exit 1
 fi
-echo "Uploaded $(jq -n --argjson c "$create" --argjson u "$update" '($c + $u) | length') script(s) for $user; main is active."
+echo "Uploaded $(jq -n --argjson c "$create" --argjson u "$update" '($c + $u) | length') script(s) for $user ($(jq length <<< "$private_names") private); main is active."
