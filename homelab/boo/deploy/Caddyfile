@@ -1,0 +1,4 @@
+# Public HTTPS for Uptime Kuma. Caddy gets a Let's Encrypt certificate for each name.
+boo.rwhq.net, status.rwhq.net {
+	reverse_proxy {$KUMA_HOST}:3001
+}

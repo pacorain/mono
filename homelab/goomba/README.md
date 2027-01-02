@@ -45,7 +45,7 @@ Other guards:
 ```
 app/          Python package (uv): CalDAV wrapper, MCP server, tests
 deploy/       systemd unit, start script, provision script, secrets template (op inject), NPM snippet
-terraform/    The LXC, its root password, the JWT signing key, and the DNS record
+terraform/    The LXC, its root password and the JWT signing key
 ```
 
 CI is `.github/workflows/goomba.yaml`: tests and `terraform plan` on
@@ -65,7 +65,6 @@ Nothing secret is in this repo. The service reads `/etc/calendar-bridge/env`
 | `calendar-bridge-github-oauth` | me, API Credential item | username = client ID, credential = client secret |
 | `calendar-bridge-jwt-signing-key` | Terraform | password |
 | `goomba-root-password` | Terraform | password |
-| `home-public-ip` | me, Password item | password = home public IP (Terraform puts it in the DNS record) |
 
 ## Steps to set it up
 
@@ -88,13 +87,8 @@ Nothing secret is in this repo. The service reads `/etc/calendar-bridge/env`
 
 The bridge lives at `https://goomba.lab.rwhq.net`.
 
-1. Public DNS: Terraform (`terraform/dns.tf`) makes the A record for
-   `goomba.lab.rwhq.net` in the `rwhq.net` Route53 zone, using the home IP
-   from the `home-public-ip` 1Password item. Before merging:
-   - Make that item (see Secrets).
-   - Apply `terraform/bootstrap` by hand, which lets the CI roles read
-     Route53 and lets the apply role change `lab.rwhq.net` records. Until
-     then the goomba plan job fails on the Route53 lookup.
+1. Public DNS: the `*.lab.rwhq.net` record, which lab-ddns
+   (`homelab/ddns`) keeps on the home IP, answers for `goomba.lab.rwhq.net`.
 2. Home DNS: luigi answers every `lab.rwhq.net` name itself
    (`local=/lab.rwhq.net/`), so at home the public record is never seen.
    luigi's `lab_hosts.hosts` points `goomba` at NPM (`10.11.0.66`), not at
@@ -128,7 +122,7 @@ If the listed name differs, download that one and update
 `local.debian_template` in `terraform/main.tf`.
 
 Check that `10.11.0.69` is free (it's set in `terraform/main.tf`), then merge.
-CI creates the container, the generated secrets and the DNS record. The
+CI creates the container and the generated secrets. The
 deploy job is skipped until step 5 is done.
 
 The bridge listens on `10.11.0.69:8000`, so anything on the LAN can reach it

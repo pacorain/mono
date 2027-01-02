@@ -13,6 +13,13 @@ resource "proxmox_virtual_environment_container" "luigi" {
 
   initialization {
     hostname = "luigi"
+
+    # luigi's own lookups (apk, etc.) go straight to Quad9, not to itself.
+    # dnsmasq's upstream is separate: server= lines in dnsmasq.d/base.conf.
+    dns {
+      servers = ["9.9.9.9", "149.112.112.112"]
+    }
+
     ip_config {
       ipv4 {
         address = "10.11.0.67/22"
@@ -23,6 +30,13 @@ resource "proxmox_virtual_environment_container" "luigi" {
       keys     = [local.services_ssh_key]
       password = resource.onepassword_item.luigi_root_password.password
     }
+  }
+
+  # Matches what Proxmox reports, so a plan never drops luigi's only NIC.
+  network_interface {
+    name     = "eth0"
+    bridge   = "vmbr0"
+    firewall = true
   }
 
   disk {

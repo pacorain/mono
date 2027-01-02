@@ -1,0 +1,6 @@
+# Rename once it's clear which node has this address.
+type = "ping"
+name = "Proxmox 10.11.0.2"
+parent_name = "lab"
+hostname = "10.11.0.2"
+interval = 60

@@ -17,6 +17,9 @@ Plans can't have comments, so the notes live here.
 1. **DnsServer** for the rwhq.net zone in Route53, with the access key of
    the `parakarry-stalwart-dns` IAM user (`terraform/bootstrap`). That user
    may only write TXT records at `_acme-challenge.*` and `*._domainkey.*`.
+   A second DnsServer, with the same key, is for the kc0vfe.net zone, where
+   that user may only write DKIM records. It has no zone ID: Stalwart looks
+   the zone up by name.
 2. **AcmeProvider** for Let's Encrypt, using DNS-01 through that server.
 3. **Domain** `rwhq.net`, the primary domain, with `austin@rwhq.net` as its
    catch-all: mail to any address on the domain that doesn't exist goes to
@@ -24,8 +27,13 @@ Plans can't have comments, so the notes live here.
    Stalwart gets one certificate for `rwhq.net`, `*.rwhq.net` and
    `parakarry.lab.rwhq.net`, and publishes and rotates its own DKIM keys.
    It publishes only DKIM records; Terraform owns MX, SPF and DMARC.
+   **Domain** `kc0vfe.net`, Austin's callsign domain, works the same way:
+   same catch-all, DKIM through the second DnsServer, records in lakitu's
+   Terraform. It has no certificate of its own, since nobody connects to a
+   kc0vfe.net host name. Mail to names other than cq, austin and postmaster
+   goes to Junk, by Austin's Sieve script (`../sieve/`).
 4. **SystemSettings**: the server calls itself `mail.rwhq.net` and
-   uses the domain above by default.
+   uses rwhq.net by default.
 5. **Account** `austin@rwhq.net`, Austin's mailbox, with the Admin role,
    so the same login reads mail and runs the server. Its password comes from
    the `parakarry-austin-password` 1Password item (Terraform makes it).
@@ -41,6 +49,13 @@ Plans can't have comments, so the notes live here.
    requests from it; these ranges are never banned. Adding one lifts an
    existing ban once Stalwart restarts (every deploy does). Bans hit
    cheep-cheep and rainbow-road on Dec 7 and Austin's iPad on Dec 13.
+   The home public IP is allowed too, read at deploy from the 1Password
+   item `home-public-ip`: since mail.rwhq.net moved to lakitu, household
+   devices arrive from it. If that IP changes, update the item and re-run
+   Parakarry; the old entry stays until deleted in the web admin. lab-ddns
+   logs each change and can send an ntfy message (`homelab/ddns`).
+   It's a bare address, not `/32`: Stalwart saves `/32` as the bare
+   address, so the next deploy can't match it and fails on a duplicate.
 7. **Http**: Stalwart takes the client address from the connection itself.
    From outside, `mail.rwhq.net` reaches it through lakitu, whose PROXY header
    carries the real address; at home, luigi sends the name straight to
@@ -66,6 +81,12 @@ Plans can't have comments, so the notes live here.
    Postfix on lakitu (port 2525), which sends it as `out.rwhq.net`. Its
    tailnet address comes from the `lakitu-tailnet-ip` item, which lakitu's
    deploy writes. If lakitu is rebuilt, run the Parakarry workflow again.
+10. **Backups**: a **SymmetricKey** "Mail backups" from the
+    `parakarry-backup-key` item, and **DataRetention** set to back up the
+    data store every day at 08:00 UTC to the S3 bucket in
+    `parakarry-backup-s3`, encrypted with that key. Stalwart never changes
+    a key it already has, so the deploy checks that the two still match.
+    See `../BACKUPS.md`.
 
 Stalwart's other default listeners stay as they were, on every interface:
 submissions 465, IMAPS 993, POP3S 995, ManageSieve 4190, HTTPS 443 and plain
@@ -73,8 +94,8 @@ HTTP 8080 (web admin and JMAP).
 
 ## Adding another domain
 
-Only `rwhq.net` is named in the repo. Other domains live in 1Password, so
-their names stay out of mono:
+`rwhq.net` and `kc0vfe.net` are named in the repo. Other domains live in
+1Password, so their names stay out of mono:
 
 - Item `parakarry-domains` (a Secure Note) in the vault Terraform writes to
   (`adcbsm44sq5jkjf5hh7jmhdtg4`).

@@ -1,0 +1,23 @@
+name: lab-ddns
+
+on:
+  pull_request:
+    branches: [ "main" ]
+    paths: [ "homelab/ddns/**/*", ".github/workflows/ddns.yaml" ]
+  push:
+    branches: [ "main" ]
+    paths: [ "homelab/ddns/**/*", ".github/workflows/ddns.yaml" ]
+
+jobs:
+  test:
+    name: shellcheck and tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Shellcheck
+        run: shellcheck -x homelab/ddns/lab-ddns.sh homelab/ddns/install.sh homelab/ddns/tests/run.sh
+      - name: Tests
+        run: sh homelab/ddns/tests/run.sh
