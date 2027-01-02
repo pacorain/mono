@@ -362,9 +362,34 @@ jobs:
             done
             journalctl -u stalwart -n 80 --no-pager
             exit 1'
+      - name: Fetch private Sieve rules
+        # From the private pacorain/mailrules repo (see sieve/README.md), with
+        # a read-only token. No token, or a failed clone, deploys the public
+        # rules only; the private scripts already on the server stay.
+        env:
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+        run: |
+          if ! token=$(op read "op://adcbsm44sq5jkjf5hh7jmhdtg4/parakarry-mailrules-token/password" 2>/dev/null) \
+            || [ -z "$token" ]; then
+            echo "::warning::No parakarry-mailrules-token in 1Password, so only the public Sieve rules deploy."
+            exit 0
+          fi
+          echo "::add-mask::$token"
+          header="Authorization: Basic $(printf 'x-access-token:%s' "$token" | base64 -w0)"
+          echo "::add-mask::$header"
+          dest="$RUNNER_TEMP/mailrules"
+          # The token goes in git's environment, not on the command line.
+          if GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader GIT_CONFIG_VALUE_0="$header" \
+            git clone --quiet --depth 1 https://github.com/pacorain/mailrules.git "$dest" > /dev/null 2>&1; then
+            echo "PRIVATE_SIEVE=$dest" >> "$GITHUB_ENV"
+            echo "Fetched the private Sieve rules."
+          else
+            echo "::warning::Couldn't clone pacorain/mailrules with parakarry-mailrules-token (expired, or no access?), so only the public Sieve rules deploy."
+          fi
       - name: Upload Sieve scripts
         # Austin's mailbox only, since CI has its password. Signs in as
-        # Austin, so it runs after the normal restart.
+        # Austin, so it runs after the normal restart. Private scripts go up
+        # with the public ones; the script never prints them.
         env:
           OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
         run: |
@@ -372,7 +397,8 @@ jobs:
           pw=$(op read "op://adcbsm44sq5jkjf5hh7jmhdtg4/parakarry-austin-password/password")
           echo "::add-mask::$pw"
           STALWART_URL=http://127.0.0.1:18081 SIEVE_PASSWORD="$pw" \
-            homelab/parakarry/deploy/upload-sieve.sh "homelab/parakarry/sieve/austin@rwhq.net"
+            homelab/parakarry/deploy/upload-sieve.sh "homelab/parakarry/sieve/austin@rwhq.net" \
+            ${PRIVATE_SIEVE:+"$PRIVATE_SIEVE/austin@rwhq.net"}
       - name: Back up now
         # Takes one backup right away, so a wrong bucket or key fails here
         # rather than at night. Stalwart deletes the task once the backup is in S3.

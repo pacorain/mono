@@ -21,6 +21,37 @@ Stalwart runs these in its untrusted (user) interpreter: `fileinto`,
 rules that run during the SMTP session are system scripts
 (`SieveSystemScript`), which belong in the plan instead.
 
+## Private rules
+
+Rules that name real people, senders or addresses don't belong in this
+public repo. They live in the private `pacorain/mailrules` repo, in the same
+layout: `austin@rwhq.net/private.sieve`, plus any other scripts it includes.
+
+- `main.sieve` starts with `include :personal :optional "private";`, so the
+  private rules run first. `:optional` skips them when that script isn't on
+  the server. A `stop` in them ends all filtering for that message.
+- The deploy's "Fetch private Sieve rules" step clones mailrules with the
+  read-only token in `parakarry-mailrules-token`. "Upload Sieve scripts" then
+  uploads the private scripts with the public ones.
+- The logs never show a private script: no content, no file names. If
+  Stalwart refuses one, the log says only `{"private": "<error type>"}`; check
+  the script over JMAP (`SieveScript/validate`) for the reason.
+- A private file can't share a name with a script here (`main` included);
+  the deploy fails if one does.
+- No token, or a clone that fails, deploys the public rules only, with a
+  warning. The private scripts already on the server stay as they were.
+- Changing mailrules doesn't start a deploy. Re-run the Parakarry workflow
+  by hand afterwards.
+
+To set up the token: on GitHub, Settings > Developer settings > Fine-grained
+tokens, make one with access to only `pacorain/mailrules` and the repository
+permission Contents: Read-only. Save it as a Password item named
+`parakarry-mailrules-token`, token in the `password` field, in the vault
+Terraform writes to (`adcbsm44sq5jkjf5hh7jmhdtg4`). The 1Password app keeps it
+out of your shell history. When the token expires, the deploy warns and
+keeps the private scripts already on the server; make a new one and update
+the item.
+
 ## austin@rwhq.net
 
 `main.sieve` sends mail for kc0vfe.net to Junk unless it was sent to cq,
